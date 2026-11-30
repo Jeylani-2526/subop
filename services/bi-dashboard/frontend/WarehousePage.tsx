@@ -193,7 +193,13 @@ function ComplianceChips({
 
 // ─── ScdBadge (inline — StatusBadge SCD türlerini bilmez) ─
 
-function ScdBadge({ type }: { type: 1 | 2 }) {
+function ScdBadge({
+  type,
+  t,
+}: {
+  type: 1 | 2;
+  t: (k: TranslationKey) => string;
+}) {
   const isType2 = type === 2;
   return (
     <span
@@ -210,7 +216,7 @@ function ScdBadge({ type }: { type: 1 | 2 }) {
         letterSpacing: "0.3px",
       }}
     >
-      {isType2 ? "SCD 2" : "SCD 1"}
+      {isType2 ? t("warehouse_scd_type2") : t("warehouse_scd_type1")}
     </span>
   );
 }
@@ -276,7 +282,7 @@ function TableDetail({
         >
           {tableTypeBadge}
         </span>
-        {table.scd_type != null && <ScdBadge type={table.scd_type} />}
+        {table.scd_type != null && <ScdBadge type={table.scd_type} t={t} />}
       </div>
 
       {/* Compliance chips */}
@@ -462,22 +468,6 @@ export default function WarehousePage() {
   return (
     <AppShell pageTitle={t("page_title_warehouse")} userRole="admin">
       <div style={{ padding: isCard ? "16px" : "24px" }}>
-        {/* Pending notice — W29'da kaldırılacak */}
-        <div
-          style={{
-            backgroundColor: "var(--color-warning-bg)",
-            border: "1px solid var(--color-warning)",
-            borderRadius: "6px",
-            padding: "10px 14px",
-            fontSize: "12px",
-            fontWeight: 500,
-            color: "var(--color-warning)",
-            marginBottom: "20px",
-          }}
-        >
-          {t("warehouse_pending_notice")}
-        </div>
-
         {/* Mobile read-only banner */}
         {isMobile && (
           <div
