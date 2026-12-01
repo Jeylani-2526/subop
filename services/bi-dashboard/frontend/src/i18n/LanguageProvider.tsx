@@ -23,7 +23,9 @@ function getInitialLanguage(): Language {
   try {
     const saved = localStorage.getItem("subop_language");
     if (saved === "tr" || saved === "en") return saved;
-  } catch {}
+  } catch (_e) {
+    // localStorage erişilemez (private mod vb.) — varsayılan "tr" kullanılır
+  }
   return "tr";
 }
 
@@ -32,7 +34,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   function setLanguage(lang: Language) {
     setLanguageState(lang);
-    try { localStorage.setItem("subop_language", lang); } catch {}
+    try { localStorage.setItem("subop_language", lang); } catch (_e) {
+      // localStorage yazılamaz — dil state'te tutulur, kalıcı olmaz
+    }
   }
 
   function t(key: TranslationKey): string {
