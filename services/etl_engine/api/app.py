@@ -62,6 +62,11 @@ from services.warehouse.api import router as warehouse_router  # noqa: E402
 app.include_router(warehouse_router)
 
 
+from services.bi.api import router as bi_router  # noqa: E402
+
+app.include_router(bi_router)
+
+
 def _error_envelope(
     error_code: str,
     message: str,
