@@ -339,3 +339,29 @@ def test_connector_exception_is_not_wrapped():
 
     with pytest.raises(RuntimeError, match="connector failure"):
         layer.execute_query("SELECT 1")
+
+
+# -- M9W30T4: read-only reads --------------------------------------------------
+
+
+def test_execute_read_only_delegates_with_the_timeout():
+    class ReadOnlyConnector(FakeConnector):
+        def execute_read_only(self, sql, params=None, *, timeout_ms):
+            self.query_calls.append((sql, params, timeout_ms))
+            return [{"n": 1}]
+
+    connector = ReadOnlyConnector()
+    layer = AbstractionLayer(connector=connector, database="postgresql")
+
+    assert layer.execute_read_only("SELECT 1 AS n", (1,), timeout_ms=500) == [{"n": 1}]
+    assert connector.query_calls == [("SELECT 1 AS n", (1,), 500)]
+
+
+def test_execute_read_only_is_refused_when_the_connector_lacks_it():
+    from services.connectors.errors import ConnectorError
+
+    layer = AbstractionLayer(connector=FakeConnector(), database="mssql")
+
+    with pytest.raises(ConnectorError) as exc:
+        layer.execute_read_only("SELECT 1", timeout_ms=500)
+    assert exc.value.error_code == "READ_ONLY_NOT_SUPPORTED"
