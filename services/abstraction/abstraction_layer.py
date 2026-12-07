@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
+from services.connectors.errors import QueryError
 from services.abstraction.type_mapping import (
     UniversalTypeMapper,
     normalize_value,
@@ -124,6 +125,32 @@ class AbstractionLayer:
             return normalized_rows, lineage_records
 
         return normalized_rows
+
+    def execute_read_only(
+        self,
+        sql: str,
+        params: Optional[Any] = None,
+        *,
+        timeout_ms: int,
+    ) -> List[Dict[str, Any]]:
+        """
+        Execute a SELECT in a read-only transaction with a statement
+        timeout (M9W30T4: BI reads). The connector must support it;
+        today only PostgreSQL does, which is the warehouse database.
+
+        ConnectorError exceptions are not wrapped, so a timeout keeps
+        its own error_code and retryable flag.
+        """
+
+        run = getattr(self.connector, "execute_read_only", None)
+        if not callable(run):
+            raise QueryError(
+                f"Read-only queries are not supported for {self.database}",
+                error_code="READ_ONLY_NOT_SUPPORTED",
+                connector_type=self.database,
+                retryable=False,
+            )
+        return run(sql, params, timeout_ms=timeout_ms)
 
     def execute_write(
         self,

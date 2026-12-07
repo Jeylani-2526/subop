@@ -157,6 +157,8 @@ const en = {
   warehouse_select_schema: "Select a schema from the list.",
   warehouse_api_error:
     "Could not reach the Warehouse API. Please try again later.",
+  chart_loading: "Loading chart...",
+  chart_empty: "No data to display.",
 };
 
 export default en;
