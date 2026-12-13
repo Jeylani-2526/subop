@@ -1,0 +1,42 @@
+name: Frontend
+
+# M9W31T2. Lint and build the BI dashboard frontend.
+# Not a required check yet. Before it becomes one, note that GitHub waits
+# forever for a required check whose workflow skipped a PR because of the
+# paths filter below.
+on:
+  push:
+    branches: [develop, main]
+    paths:
+      - "services/bi-dashboard/frontend/**"
+      - ".github/workflows/frontend.yml"
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "services/bi-dashboard/frontend/**"
+      - ".github/workflows/frontend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Lint and build (npm)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/bi-dashboard/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: services/bi-dashboard/frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: services/bi-dashboard/frontend/package-lock.json
+      - name: Install exactly what package-lock.json lists
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: Type check and build
+        run: npm run build
