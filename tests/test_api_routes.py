@@ -401,3 +401,52 @@ def test_get_kpis_cdc_latency_is_the_e2e_p95(monkeypatch):
     }
     assert client.get("/api/kpis").json()["cdc_latency_ms"] == 1904.85
     assert released == ["layer", "layer"]  # the connection is always released
+
+
+# ---------------------------------------------------------------------------
+# GET /api/kpis — trend fields (M9W31T4, for the Overview trend lines)
+# ---------------------------------------------------------------------------
+
+
+def test_get_kpis_trend_fields_are_zero_and_null_with_nothing_run():
+    body = client.get("/api/kpis").json()
+    assert body["pipelines_created_today"] == 0
+    assert body["last_run_finished_at"] is None
+
+
+def test_get_kpis_counts_pipelines_created_today_in_utc(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    pipelines = [
+        {"id": "a", "created_at": now.isoformat()},
+        {"id": "b", "created_at": now.isoformat()},
+        {"id": "c", "created_at": (now - timedelta(days=2)).isoformat()},
+    ]
+    monkeypatch.setattr(pipeline_store, "list_pipelines", lambda: pipelines)
+    body = client.get("/api/kpis").json()
+    assert body["pipeline_count"] == 3
+    assert body["pipelines_created_today"] == 2
+
+
+def test_get_kpis_last_run_finished_at_is_the_latest_finished_run(monkeypatch):
+    runs = {
+        "a": [
+            {"status": "succeeded", "finished_at": "2026-12-09T08:00:00+00:00"},
+            {"status": "running", "finished_at": None},
+        ],
+        "b": [
+            # A failed run has finished too, as in rows_processed_today.
+            {"status": "failed", "finished_at": "2026-12-10T21:30:05.250000+00:00"},
+            {"status": "succeeded", "finished_at": "2026-12-10T09:15:00+00:00"},
+        ],
+    }
+    monkeypatch.setattr(
+        pipeline_store,
+        "list_pipelines",
+        lambda: [{"id": "a", "created_at": None}, {"id": "b", "created_at": None}],
+    )
+    monkeypatch.setattr(run_store, "get_runs_for_pipeline", lambda pid: runs[pid])
+    body = client.get("/api/kpis").json()
+    assert body["last_run_finished_at"] == "2026-12-10T21:30:05.250000+00:00"
+    assert body["pipelines_created_today"] == 0
