@@ -178,3 +178,47 @@ Per your decision, this mirrors the `ConnectorError` shape from `etl_engine_cont
 
 ---
 
+## 7. `GET /api/kpis`
+
+*Added 11 December 2026 (M9W31T4). This route existed since M5W16T4 without a written
+shape; the full response is fixed here so the Overview page builds on one document.*
+
+Live figures for the Overview page, computed fresh on every request. Pipelines and runs
+are held in memory, so every figure that reads them restarts with `subop-api` (noted for
+M10). "Today" is the current UTC date.
+
+### 7.1 Response — `200 OK`
+
+```json
+{
+  "pipeline_count": 4,
+  "pipelines_created_today": 1,
+  "rows_processed_today": 1200,
+  "last_run_finished_at": "2026-12-11T09:42:17.481920+00:00",
+  "average_quality_score": null,
+  "connector_count": 8,
+  "connector_types": ["csv", "json", "mssql", "mysql", "oracle", "postgresql", "rest_api", "sqlite"],
+  "cdc_latency_ms": 649.85
+}
+```
+
+| Field | Meaning | When there is nothing to report |
+|---|---|---|
+| `pipeline_count` | Pipelines created since `subop-api` started | `0` |
+| `pipelines_created_today` | Of those, created today (M9W31T4) | `0` |
+| `rows_processed_today` | Sum of `rows_written` over every run that finished today, failed runs included | `0` |
+| `last_run_finished_at` | `finished_at` of the most recently finished run, any status (M9W31T4) | `null` |
+| `average_quality_score` | Mean `quality_score` over runs that have one; the Data Quality hook is a stub until M10 | `null` |
+| `connector_count`, `connector_types` | Connector types the resolver can build (M6W21T2). `mssql` is left out where its ODBC driver is missing | `null` if a core driver can't be imported |
+| `cdc_latency_ms` | p95 of end-to-end CDC latency (`cdc_api_contract.md` Section 9) | `null` |
+
+### 7.2 What the Overview cards compare against
+
+| Card | Value | Trend line |
+|---|---|---|
+| Active Pipelines | `pipeline_count` | `pipelines_created_today` created today |
+| Records Processed Today | `rows_processed_today` | Time since `last_run_finished_at` |
+| Data Quality | `average_quality_score` | None until M10 |
+
+A missing value shows "—", never a guess. The route never fails: a field it can't read is
+`null` and the others still answer.

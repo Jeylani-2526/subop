@@ -3,8 +3,8 @@
 **Task:** M9W30T3 · **Owner:** Abdalla · **For:** Beyza (M9W30T8 client, types and fixtures;
 M9W30T9 builder shell)
 **Status:** Contract, written before the code. `POST /bi/query` is built in M9W30T4 (by
-Sunday 6 December); the dashboards endpoints in Week 31; export in Week 32 · **Date:**
-2 December 2026
+Sunday 6 December); the dashboards endpoints in M9W31T4 (11 December); export in Week 32 ·
+**Date:** 2 December 2026, Section 7 completed 11 December
 
 The endpoints behind the dashboard builder. They are served by `subop-api` on the same
 base URL as the pipeline, CDC and warehouse routes, so `biClient.ts` follows
@@ -23,10 +23,10 @@ of them.
 | Function in `biClient.ts` | Endpoint | Built |
 |---|---|---|
 | `runQuery(query)` | `POST /bi/query` | Week 30 (M9W30T4) |
-| `listDashboards()` | `GET /bi/dashboards` | Week 31 |
-| `createDashboard(dashboard)` | `POST /bi/dashboards` | Week 31 |
-| `getDashboard(id)` | `GET /bi/dashboards/{id}` | Week 31 |
-| `updateDashboard(id, dashboard)` | `PUT /bi/dashboards/{id}` | Week 31 |
+| `listDashboards()` | `GET /bi/dashboards` | Week 31 (M9W31T4) |
+| `createDashboard(dashboard)` | `POST /bi/dashboards` | Week 31 (M9W31T4) |
+| `getDashboard(id)` | `GET /bi/dashboards/{id}` | Week 31 (M9W31T4) |
+| `updateDashboard(id, dashboard)` | `PUT /bi/dashboards/{id}` | Week 31 (M9W31T4) |
 | `exportDashboard(id, format)` | `GET /bi/dashboards/{id}/export?format=pdf\|xlsx` | Week 32; its response is fixed in a Week 32 contract |
 
 **Not added:** `DELETE /bi/dashboards/{id}` (not in Architecture Section 6 or the M9
@@ -310,9 +310,12 @@ The shapes are fixed now, so the builder's save and reopen can be designed again
 | Layout | A 12-column grid (decided 1 December): `x` 0–11, `w` 1–12, `x + w ≤ 12`; `y ≥ 0` and `h ≥ 1`, in rows. The API doesn't check overlaps; the builder places widgets. Below 900 px the builder card-stacks and ignores `x`. |
 | Widget id | Chosen by the builder: letters, digits, `_` and `-`, up to 40 characters, unique within the dashboard. |
 | Sizes | Up to 20 widgets; the name and each title 1–100 characters; the description up to 500. |
-| Saving | `POST` and `PUT` check every widget query against the registry as `POST /bi/query` does, without running it. A saved dashboard never holds a query that can't run. |
-| Storage | `bi_meta.dashboards`, with the config validated by the Pydantic models (the M8 metadata pattern). |
-| `id` | A UUID string, assigned by the server. |
+| Saving | `POST` and `PUT` check every widget query against the registry as `POST /bi/query` does, without running it. A saved dashboard never holds a query that can't run. The dashboard's `schema` must be in the registry even when it has no widgets. |
+| Order of checks | Shape (field paths as in Section 9), then the registry (paths start `widgets[i].query.`), then the id. A `PUT` to an unknown id answers 404 once the body is valid. A rejected save changes nothing. |
+| Storage | `bi_meta.dashboards`, created on first use: `id`, `name`, `schema_id`, `config` (the validated body, JSONB), `created_at`, `updated_at`. The schema name is `BI_DASHBOARD_SCHEMA` (default `bi_meta`). |
+| `id` | A UUID string, assigned by the server. An id that is not a UUID is a 404, like any unknown id. |
+| Times | `created_at` and `updated_at` are ISO 8601 in UTC. `PUT` keeps `created_at` and moves `updated_at`. |
+| Two saves at once | The last `PUT` wins; there is no conflict check in M9. |
 
 | Endpoint | Success | Errors |
 |---|---|---|
@@ -419,6 +422,10 @@ the first column and `period` is always first, but it should look for `"date"` t
 - **No SQL text, and no unknown fields:** every model rejects fields it doesn't define.
 - **Reused, not reinvented:** `CanonicalType` and the error envelope from the warehouse
   contract; the `role` and `masking` values from Beyza's `chartTypes.ts`.
-- **To confirm at the 2 December sync:** the `services/bi/` location, the structured
-  query model and `bi_meta.dashboards`. If the sync changes any of them, this contract
-  is restated before M9W30T4 continues.
+- **Recorded in M9W31T4 (11 December):** a dashboard's schema must exist even with no
+  widgets; an id that is not a UUID is a 404; checks run shape → registry → id; the last
+  `PUT` wins. The two `/api/kpis` fields for the Overview trend lines are documented in
+  `docs/data-layer/etl_engine_api_spec_v1.md` Section 7, not here, because `/api/kpis` is
+  not a BI route.
+- **Confirmed at the 2 December sync:** the `services/bi/` location, the structured
+  query model and `bi_meta.dashboards`.

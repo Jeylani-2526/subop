@@ -219,6 +219,19 @@ def _cdc_latency_ms() -> Optional[float]:
     return summary["e2e"]["p95_ms"] if summary is not None else None
 
 
+def _parse_timestamp(value: Optional[str]) -> Optional[datetime]:
+    # The stores write UTC ISO 8601; a timestamp without a zone is taken as UTC.
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
 def _kpi_aggregates() -> Dict[str, Any]:
     """
     Aggregate live KPI figures from pipeline_store and run_store —
@@ -236,24 +249,34 @@ def _kpi_aggregates() -> Dict[str, Any]:
     - connector_count / connector_types: read from connection_resolver's
       registry, the same source that decides which connector_types a
       pipeline can use, so the number is never hardcoded (M6W21T2).
+    - pipelines_created_today / last_run_finished_at (M9W31T4): what the
+      Overview trend lines compare against. last_run_finished_at counts
+      every finished run, failed ones too, like rows_processed_today;
+      None when no run has finished.
     """
     pipelines = pipeline_store.list_pipelines()
     pipeline_count = len(pipelines)
 
     today = datetime.now(timezone.utc).date()
     rows_processed_today = 0
+    pipelines_created_today = 0
+    last_finished: Optional[datetime] = None
+    last_run_finished_at: Optional[str] = None
     quality_scores: List[float] = []
 
     for p in pipelines:
+        created = _parse_timestamp(p.get("created_at"))
+        if created is not None and created.date() == today:
+            pipelines_created_today += 1
+
         for run in run_store.get_runs_for_pipeline(p["id"]):
-            finished_at = run.get("finished_at")
-            if finished_at:
-                try:
-                    finished_date = datetime.fromisoformat(finished_at).date()
-                except ValueError:
-                    finished_date = None
-                if finished_date == today:
+            finished = _parse_timestamp(run.get("finished_at"))
+            if finished is not None:
+                if finished.date() == today:
                     rows_processed_today += run.get("rows_written") or 0
+                if last_finished is None or finished > last_finished:
+                    last_finished = finished
+                    last_run_finished_at = run["finished_at"]
 
             quality_score = run.get("quality_score")
             if quality_score is not None:
@@ -274,7 +297,9 @@ def _kpi_aggregates() -> Dict[str, Any]:
 
     return {
         "pipeline_count": pipeline_count,
+        "pipelines_created_today": pipelines_created_today,
         "rows_processed_today": rows_processed_today,
+        "last_run_finished_at": last_run_finished_at,
         "average_quality_score": average_quality_score,
         "connector_count": (
             len(connector_types) if connector_types is not None else None
