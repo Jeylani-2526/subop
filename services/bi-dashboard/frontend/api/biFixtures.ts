@@ -1,6 +1,6 @@
 // services/bi-dashboard/frontend/api/biFixtures.ts
 
-import type { QueryResult, BiQuery, BiApiError } from "./biTypes";
+import type { QueryResult, BiQuery } from "./biTypes";
 
 // 6.1 — Şehre göre toplam tutar
 export const QUERY_AMOUNT_BY_CITY: BiQuery = {
@@ -74,7 +74,7 @@ export const RESULT_EMPTY: QueryResult = {
 };
 
 // 6.4 — 422: bilinmeyen kolon (bi_api_contract.md hata örneği)
-export const ERROR_UNKNOWN_COLUMN: { status: number; body: BiApiError } = {
+export const ERROR_UNKNOWN_COLUMN = {
   status: 422,
   body: {
     error_code: "BI_QUERY_INVALID",
