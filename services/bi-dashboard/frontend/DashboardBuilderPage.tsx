@@ -1,6 +1,7 @@
 // services/bi-dashboard/frontend/DashboardBuilderPage.tsx
 // M9W30T9 — Dashboard builder shell (fixture'dan çizer; W31'de canlı sorguya geçer)
 
+import TableChart from "./components/charts/TableChart";
 import { useEffect, useState } from "react";
 import AppShell from "./components/AppShell";
 import { useT } from "./src/i18n/LanguageProvider";
@@ -83,51 +84,6 @@ function useViewportWidth(): number {
   return w;
 }
 
-function ResultTable({ result }: { result: QueryResult }) {
-  return (
-    <div style={{ overflowX: "auto" }}>
-      <table
-        style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}
-      >
-        <thead>
-          <tr>
-            {result.columns.map((c) => (
-              <th
-                key={c.name}
-                style={{
-                  textAlign: "left",
-                  padding: "6px 8px",
-                  borderBottom: "1px solid var(--color-border)",
-                  color: "var(--color-text-muted)",
-                }}
-              >
-                {colName(c.name)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {result.rows.map((r, i) => (
-            <tr key={i}>
-              {result.columns.map((c) => (
-                <td
-                  key={c.name}
-                  style={{
-                    padding: "6px 8px",
-                    borderBottom: "1px solid var(--color-border)",
-                  }}
-                >
-                  {String(r[c.name] ?? "")}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 function WidgetPreview({
   draft,
   label,
@@ -146,7 +102,7 @@ function WidgetPreview({
     case "kpi":
       return <KpiTile result={result} measureLabel={label} />;
     default:
-      return <ResultTable result={result} />;
+      return <TableChart result={result} />;
   }
 }
 
