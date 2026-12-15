@@ -7,6 +7,7 @@ import type {
   BiQuery,
   ChartType,
   DateGrain,
+  Widget,
   WidgetLayout,
 } from "../../api/biTypes";
 import type { WarehouseSchema } from "../../api/warehouseTypes";
@@ -212,4 +213,37 @@ export function buildQuery(
     if (d.date_grain) q.date_grain = d.date_grain;
   }
   return q;
+}
+
+// ─── Saved dashboards (M9W31T12) ─────────────────────────────────────────────
+
+// A saved chart becomes an editable draft again. The measure id has the same
+// shape listMeasures() builds: "sum(fact_orders.amount)".
+export function widgetToDraft(w: Widget): WidgetDraft {
+  const m = w.query.measures[0];
+  return {
+    id: w.id,
+    title: w.title,
+    chart_type: w.chart_type,
+    measure: m ? `${m.agg}(${m.column})` : "",
+    dimension: w.query.dimensions?.[0] ?? "",
+    date_grain: w.query.date_grain ?? "",
+    layout: w.layout,
+  };
+}
+
+// A complete draft becomes a chart to save. The title is never empty
+// (contract Section 7: 1 to 100 characters).
+export function draftToWidget(
+  d: WidgetDraft,
+  query: BiQuery,
+  title: string,
+): Widget {
+  return {
+    id: d.id,
+    title: title.slice(0, MAX_TITLE),
+    chart_type: d.chart_type,
+    query,
+    layout: d.layout,
+  };
 }

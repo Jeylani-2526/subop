@@ -24,14 +24,8 @@ export default function App() {
         <Route path="/lineage" element={<LineagePage />} />
         <Route path="/catalog" element={<CatalogPage />} />
         <Route path="/reports" element={<ReportsPage />} />
-        <Route
-          path="/reports/builder"
-          element={
-            <Suspense fallback={null}>
-              <DashboardBuilderPage />
-            </Suspense>
-          }
-        />
+        <Route path="/reports/builder" element={<Suspense key="builder-new" fallback={null}><DashboardBuilderPage /></Suspense>} />
+        <Route path="/reports/builder/:id" element={<Suspense key="builder-saved" fallback={null}><DashboardBuilderPage /></Suspense>} />
         <Route path="/warehouse" element={<WarehousePage />} />
         <Route path="/cdc" element={<CDCPage />} />
         <Route path="/admin" element={<AdminPage />} />
