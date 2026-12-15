@@ -5,6 +5,7 @@ import QualityPage from "../QualityPage";
 import LineagePage from "../LineagePage";
 import CatalogPage from "../CatalogPage";
 import ReportsPage from "../ReportsPage";
+import DashboardBuilderPage from "../DashboardBuilderPage";
 import AdminPage from "../AdminPage";
 import UsersPage from "../UsersPage";
 import WarehousePage from "../WarehousePage";
@@ -20,6 +21,7 @@ export default function App() {
         <Route path="/lineage" element={<LineagePage />} />
         <Route path="/catalog" element={<CatalogPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/reports/builder" element={<DashboardBuilderPage />} />
         <Route path="/warehouse" element={<WarehousePage />} />
         <Route path="/cdc" element={<CDCPage />} />
         <Route path="/admin" element={<AdminPage />} />
