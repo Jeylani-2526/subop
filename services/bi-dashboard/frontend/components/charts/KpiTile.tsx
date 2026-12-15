@@ -50,11 +50,6 @@ export default function KpiTile({ result, measureLabel }: KpiTileProps) {
       >
         {value}
       </div>
-      {result.row_count > 0 && (
-        <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
-          {result.elapsed_ms} ms
-        </div>
-      )}
     </div>
   );
 }
