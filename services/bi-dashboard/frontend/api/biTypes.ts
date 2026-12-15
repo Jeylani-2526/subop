@@ -89,10 +89,3 @@ export interface DashboardSummary {
   widget_count: number;
   updated_at: string;
 }
-
-export interface BiApiError {
-  error_code: string;
-  message: string;
-  connector_type: null;
-  retryable: boolean;
-}
