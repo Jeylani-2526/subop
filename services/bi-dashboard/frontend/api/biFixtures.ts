@@ -1,6 +1,6 @@
 // services/bi-dashboard/frontend/api/biFixtures.ts
 
-import type { QueryResult, BiQuery } from "./biTypes";
+import type { QueryResult, BiQuery, BiApiError } from "./biTypes";
 
 // 6.1 — Şehre göre toplam tutar
 export const QUERY_AMOUNT_BY_CITY: BiQuery = {
@@ -71,4 +71,16 @@ export const RESULT_EMPTY: QueryResult = {
   truncated: false,
   elapsed_ms: 3.07,
   masking: "not_enforced",
+};
+
+// 6.4 — 422: bilinmeyen kolon (bi_api_contract.md hata örneği)
+export const ERROR_UNKNOWN_COLUMN: { status: number; body: BiApiError } = {
+  status: 422,
+  body: {
+    error_code: "BI_QUERY_INVALID",
+    message:
+      "dimensions[0]: 'dim_customer.country' is not a column of demo_orders_star",
+    connector_type: null,
+    retryable: false,
+  },
 };
