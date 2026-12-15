@@ -14,6 +14,35 @@ export default function HomePage() {
       .catch(() => {});
   }, []);
 
+  // Time since the last finished run, from the API timestamp. A timestamp
+  // without a time zone is read as UTC. Missing or unreadable -> null (a dash).
+  function timeSince(iso: string | null | undefined): string | null {
+    if (!iso) return null;
+    const hasZone = /[zZ]$|[+-]\d\d:?\d\d$/.test(iso);
+    const ms = Date.parse(hasZone ? iso : `${iso}Z`);
+    if (Number.isNaN(ms)) return null;
+    const secs = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (secs < 60) return t("kpi_ago_seconds").replace("{n}", String(secs));
+    const mins = Math.floor(secs / 60);
+    if (mins < 60) return t("kpi_ago_minutes").replace("{n}", String(mins));
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return t("kpi_ago_hours").replace("{n}", String(hours));
+    return t("kpi_ago_days").replace("{n}", String(Math.floor(hours / 24)));
+  }
+
+  // Active Pipelines: how many were created today; the arrow follows the value.
+  const createdToday = kpi?.pipelines_created_today;
+  const createdTrend: "up" | "neutral" =
+    createdToday != null && createdToday > 0 ? "up" : "neutral";
+  const createdText =
+    createdToday != null
+      ? t("kpi_created_today").replace("{n}", String(createdToday))
+      : "—";
+
+  // Records Processed Today: time since the last finished run.
+  const since = timeSince(kpi?.last_run_finished_at);
+  const sinceText = since != null ? t("kpi_last_run").replace("{t}", since) : "—";
+
   return (
     <AppShell pageTitle={t("nav_overview")} userRole="admin">
       <div
@@ -29,8 +58,8 @@ export default function HomePage() {
         <KPISummaryCard
           label={t("kpi_active_pipelines")}
           value={kpi?.pipeline_count ?? "—"}
-          trend="up"
-          trendValue={t("kpi_active_pipelines_trend")}
+          trend={createdTrend}
+          trendValue={createdText}
           status="healthy"
         />
         <KPISummaryCard
@@ -41,11 +70,9 @@ export default function HomePage() {
               : "—"
           }
           unit="%"
-          trend="up"
+          trend="neutral"
           trendValue={
-            kpi?.average_quality_score == null
-              ? t("kpi_data_quality_null")
-              : t("kpi_data_quality_trend")
+            kpi?.average_quality_score == null ? t("kpi_data_quality_null") : "—"
           }
           status={kpi?.average_quality_score == null ? "warning" : "healthy"}
         />
@@ -55,7 +82,7 @@ export default function HomePage() {
             kpi ? `${(kpi.rows_processed_today / 1_000_000).toFixed(1)}M` : "—"
           }
           trend="neutral"
-          trendValue={t("kpi_records_trend")}
+          trendValue={sinceText}
           status="healthy"
         />
         <KPISummaryCard
