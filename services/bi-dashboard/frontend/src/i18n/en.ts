@@ -157,6 +157,8 @@ const en = {
   warehouse_select_schema: "Select a schema from the list.",
   warehouse_api_error:
     "Could not reach the Warehouse API. Please try again later.",
+  bi_value_unknown: "Unknown",
+  bi_truncated_note: "Showing the first {n} rows",
   chart_loading: "Loading chart...",
   chart_empty: "No data to display.",
   // M9W30T9 — dashboard builder

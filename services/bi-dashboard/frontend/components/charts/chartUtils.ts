@@ -2,14 +2,14 @@
 
 import type { QueryResult } from "./chartTypes";
 
-// index.css'ten CSS token okuma
+// Read a CSS token from index.css
 export function cssVar(name: string): string {
   return getComputedStyle(document.documentElement)
     .getPropertyValue(name)
     .trim();
 }
 
-// SUBOP renk paleti — index.css token'larından
+// SUBOP color palette, from index.css tokens
 export function chartColors(): string[] {
   return [
     cssVar("--color-primary") || "#1b3a6b",
@@ -21,8 +21,12 @@ export function chartColors(): string[] {
   ];
 }
 
-// QueryResult'tan ilk dimension/date ve ilk measure kolonunu bul
-export function extractDimMeasure(result: QueryResult): {
+// First dimension/date column and first measure column of a QueryResult.
+// A null dimension value is shown with unknownLabel (contract Section 10).
+export function extractDimMeasure(
+  result: QueryResult,
+  unknownLabel = "",
+): {
   dimKey: string;
   measureKey: string;
   labels: string[];
@@ -36,13 +40,16 @@ export function extractDimMeasure(result: QueryResult): {
   const dimKey = dimCol?.name ?? result.columns[0]?.name ?? "";
   const measureKey = measureCol?.name ?? result.columns[1]?.name ?? "";
 
-  const labels = result.rows.map((r) => String(r[dimKey] ?? ""));
+  const labels = result.rows.map((r) => {
+    const v = r[dimKey];
+    return v === null || v === undefined ? unknownLabel : String(v);
+  });
   const values = result.rows.map((r) => Number(r[measureKey] ?? 0));
 
   return { dimKey, measureKey, labels, values };
 }
 
-// Sayı formatı — aktif dile göre
+// Number format by active language
 export function makeFormatter(language: "tr" | "en") {
   return new Intl.NumberFormat(language === "tr" ? "tr-TR" : "en-US");
 }
