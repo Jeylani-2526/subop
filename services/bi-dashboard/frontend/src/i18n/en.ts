@@ -157,6 +157,14 @@ const en = {
   warehouse_select_schema: "Select a schema from the list.",
   warehouse_api_error:
     "Could not reach the Warehouse API. Please try again later.",
+  bi_phrase_avg: "Average of {col}",
+  bi_phrase_min: "Lowest {col}",
+  bi_phrase_max: "Highest {col}",
+  bi_phrase_orders: "Number of orders",
+  bi_error_timeout: "This took too long; try a filter or fewer dimensions",
+  bi_error_generic: "The chart could not be loaded.",
+  bi_widget_incomplete: "Choose a breakdown or a date interval for this chart.",
+  bi_widget_limit: "A dashboard can have at most 20 charts.",
   bi_value_unknown: "Unknown",
   bi_truncated_note: "Showing the first {n} rows",
   chart_loading: "Loading chart...",
@@ -182,8 +190,6 @@ const en = {
   bi_builder_save_success: "Dashboard saved",
   bi_builder_readonly_notice:
     "This screen is too narrow, so it is view-only. Use a wider screen to edit.",
-  bi_pending_notice:
-    "Charts are drawn with sample data for now. Live data will be connected in the next step.",
   bi_zone_data: "Data",
   bi_zone_canvas: "Charts",
   bi_zone_settings: "Settings",

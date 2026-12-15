@@ -158,6 +158,14 @@ const tr = {
   cdc_connect_down_last_known:
     "CDC Connect şu an kapalı. Aşağıdaki durum son bilinen veriyi göstermektedir.",
   cdc_last_known_state: "Son Bilinen Durum",
+  bi_phrase_avg: "{col} ortalaması",
+  bi_phrase_min: "En düşük {col}",
+  bi_phrase_max: "En yüksek {col}",
+  bi_phrase_orders: "Sipariş sayısı",
+  bi_error_timeout: "Bu işlem çok uzun sürdü; bir filtre ya da daha az boyut deneyin.",
+  bi_error_generic: "Grafik yüklenemedi.",
+  bi_widget_incomplete: "Bu grafik için bir boyut ya da tarih aralığı seçin.",
+  bi_widget_limit: "Bir dashboard'a en fazla 20 grafik eklenebilir.",
   bi_value_unknown: "Bilinmiyor",
   bi_truncated_note: "İlk {n} satır gösteriliyor",
   chart_loading: "Grafik yükleniyor...",
@@ -184,8 +192,6 @@ const tr = {
   bi_builder_save_success: "Dashboard kaydedildi",
   bi_builder_readonly_notice:
     "Bu ekran dar olduğu için yalnızca görüntüleme modunda. Düzenlemek için daha geniş bir ekran kullanın.",
-  bi_pending_notice:
-    "Grafikler şimdilik örnek veriyle çiziliyor. Canlı veri bağlantısı bir sonraki adımda açılacak.",
   bi_zone_data: "Veri",
   bi_zone_canvas: "Grafikler",
   bi_zone_settings: "Ayarlar",
