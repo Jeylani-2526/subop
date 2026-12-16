@@ -16,12 +16,9 @@ const tr = {
 
   // HomePage KPI cards
   kpi_active_pipelines: "Aktif Pipeline'lar",
-  kpi_active_pipelines_trend: "+3 dünden",
   kpi_data_quality: "Veri Kalite Skoru",
   kpi_data_quality_null: "Henüz mevcut değil",
-  kpi_data_quality_trend: "Geçen haftadan +2",
   kpi_records_today: "Bugün İşlenen Kayıt",
-  kpi_records_trend: "5 dakika önce güncellendi",
   kpi_cdc_latency: "CDC Gecikmesi",
   kpi_connectors: "Connector'lar",
   kpi_connectors_trend: "Registry'den canlı",
@@ -182,6 +179,12 @@ const tr = {
   bi_reports_col_charts: "Grafik sayısı",
   bi_reports_col_updated: "Son güncelleme",
   bi_reports_open: "Aç",
+  kpi_created_today: "Bugün {n} oluşturuldu",
+  kpi_last_run: "Son çalışma {t} önce",
+  kpi_ago_seconds: "{n} sn",
+  kpi_ago_minutes: "{n} dk",
+  kpi_ago_hours: "{n} sa",
+  kpi_ago_days: "{n} gün",
   chart_loading: "Grafik yükleniyor...",
   chart_empty: "Gösterilecek veri yok.",
   // M9W30T9 — dashboard builder

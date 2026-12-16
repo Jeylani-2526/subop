@@ -93,7 +93,9 @@ export interface PipelineRun {
 }
 export interface KPISummary {
   pipeline_count: number;
+  pipelines_created_today?: number;
   rows_processed_today: number;
+  last_run_finished_at?: string | null;
   average_quality_score: number | null;
   connector_count?: number;
   cdc_latency_ms?: number | null;

@@ -16,12 +16,9 @@ const en = {
 
   // HomePage KPI cards
   kpi_active_pipelines: "Active Pipelines",
-  kpi_active_pipelines_trend: "+3 from yesterday",
   kpi_data_quality: "Data Quality Score",
   kpi_data_quality_null: "Not available yet",
-  kpi_data_quality_trend: "+2 from last week",
   kpi_records_today: "Records Processed Today",
-  kpi_records_trend: "Updated 5 min ago",
   kpi_cdc_latency: "CDC Latency",
   kpi_connectors: "Connectors",
   kpi_connectors_trend: "Live from registry",
@@ -181,6 +178,12 @@ const en = {
   bi_reports_col_charts: "Charts",
   bi_reports_col_updated: "Last updated",
   bi_reports_open: "Open",
+  kpi_created_today: "{n} created today",
+  kpi_last_run: "Last run {t} ago",
+  kpi_ago_seconds: "{n} s",
+  kpi_ago_minutes: "{n} min",
+  kpi_ago_hours: "{n} h",
+  kpi_ago_days: "{n} d",
   chart_loading: "Loading chart...",
   chart_empty: "No data to display.",
   // M9W30T9 — dashboard builder
