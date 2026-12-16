@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import HomePage from "../HomePage";
 import PipelinesPage from "../PipelinesPage";
@@ -10,6 +11,9 @@ import UsersPage from "../UsersPage";
 import WarehousePage from "../WarehousePage";
 import CDCPage from "../CDCPage";
 
+// Loaded on demand, so other pages do not download the chart library.
+const DashboardBuilderPage = lazy(() => import("../DashboardBuilderPage"));
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -20,6 +24,14 @@ export default function App() {
         <Route path="/lineage" element={<LineagePage />} />
         <Route path="/catalog" element={<CatalogPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route
+          path="/reports/builder"
+          element={
+            <Suspense fallback={null}>
+              <DashboardBuilderPage />
+            </Suspense>
+          }
+        />
         <Route path="/warehouse" element={<WarehousePage />} />
         <Route path="/cdc" element={<CDCPage />} />
         <Route path="/admin" element={<AdminPage />} />

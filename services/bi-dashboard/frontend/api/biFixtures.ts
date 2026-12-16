@@ -72,3 +72,15 @@ export const RESULT_EMPTY: QueryResult = {
   elapsed_ms: 3.07,
   masking: "not_enforced",
 };
+
+// 6.4 — 422: bilinmeyen kolon (bi_api_contract.md hata örneği)
+export const ERROR_UNKNOWN_COLUMN = {
+  status: 422,
+  body: {
+    error_code: "BI_QUERY_INVALID",
+    message:
+      "dimensions[0]: 'dim_customer.country' is not a column of demo_orders_star",
+    connector_type: null,
+    retryable: false,
+  },
+};
