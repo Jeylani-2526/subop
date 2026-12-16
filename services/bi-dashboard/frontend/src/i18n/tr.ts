@@ -158,6 +158,8 @@ const tr = {
   cdc_connect_down_last_known:
     "CDC Connect şu an kapalı. Aşağıdaki durum son bilinen veriyi göstermektedir.",
   cdc_last_known_state: "Son Bilinen Durum",
+  bi_value_unknown: "Bilinmiyor",
+  bi_truncated_note: "İlk {n} satır gösteriliyor",
   chart_loading: "Grafik yükleniyor...",
   chart_empty: "Gösterilecek veri yok.",
 };
