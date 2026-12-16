@@ -1,28 +1,37 @@
 // services/bi-dashboard/frontend/DashboardBuilderPage.tsx
 // M9W31T11 — Dashboard builder on the live query API (carried from M9W30T9).
-// Saving and reopening come in M9W31T12; filters in Week 32.
+// M9W31T12 adds save, list and reopen (/reports/builder/:id); filters in Week 32.
 
 import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import AppShell from "./components/AppShell";
 import { useT } from "./src/i18n/LanguageProvider";
 import { getWarehouseSchemas } from "./api/warehouseClient";
+import {
+  BiApiError,
+  createDashboard,
+  getDashboard,
+  updateDashboard,
+} from "./api/biClient";
 import { ChartFrame } from "./components/charts";
 import LiveWidget from "./components/builder/LiveWidget";
 import {
   MAX_TITLE,
   MAX_WIDGETS,
   buildQuery,
+  draftToWidget,
   isIncomplete,
   newDraft,
   optionsFor,
   shortLabels,
+  widgetToDraft,
   withChartType,
   withDimension,
   withGrain,
 } from "./components/builder/builderRules";
 import type { MeasureOption, WidgetDraft } from "./components/builder/builderRules";
 import type { WarehouseSchema } from "./api/warehouseTypes";
-import type { ChartType, DateGrain } from "./api/biTypes";
+import type { ChartType, DashboardInput, DateGrain, Widget } from "./api/biTypes";
 
 const CHART_TYPES: ChartType[] = ["bar", "line", "pie", "kpi", "table"];
 const DATE_GRAINS: DateGrain[] = ["day", "month", "year"];
@@ -49,18 +58,56 @@ export default function DashboardBuilderPage() {
   const [widgets, setWidgets] = useState<WidgetDraft[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  // Saved dashboards (T12): /reports/builder is new, /reports/builder/:id is a saved one.
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const justSaved = (location.state as { justSaved?: boolean } | null)?.justSaved === true;
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState<string | null>(null);
+  const [loadState, setLoadState] = useState<"idle" | "loading" | "error" | "notfound">(
+    id ? "loading" : "idle",
+  );
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">(
+    justSaved ? "saved" : "idle",
+  );
+  const [saveHint, setSaveHint] = useState<"" | "need_name" | "need_chart">("");
+
   useEffect(() => {
     getWarehouseSchemas()
       .then((list) => {
         setSchemas(list);
         setSchemaStatus("ready");
-        if (list.length > 0) setSchemaId(list[0].schema_id);
+        // A reopened dashboard has already chosen its data model.
+        if (list.length > 0) setSchemaId((cur) => cur || list[0].schema_id);
       })
       .catch(() => {
         setSchemas([]);
         setSchemaStatus("error");
       });
   }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    getDashboard(id)
+      .then((d) => {
+        setSchemaId(d.schema);
+        setName(d.name);
+        setDescription(d.description ?? null);
+        setWidgets(d.widgets.map(widgetToDraft));
+        setSelectedId(null);
+        setLoadState("idle");
+      })
+      .catch((err) =>
+        setLoadState(err instanceof BiApiError && err.status === 404 ? "notfound" : "error"),
+      );
+  }, [id]);
+
+  useEffect(() => {
+    if (saveState !== "saved") return;
+    const timer = window.setTimeout(() => setSaveState("idle"), 3000);
+    return () => window.clearTimeout(timer);
+  }, [saveState]);
 
   const schema = schemas.find((s) => s.schema_id === schemaId);
   const opts = useMemo(() => optionsFor(schema), [schema]);
@@ -132,6 +179,47 @@ export default function DashboardBuilderPage() {
     setSchemaId(id);
     setWidgets([]); // charts belong to one data model
     setSelectedId(null);
+  }
+
+  // A failed save keeps everything on the screen; only a message appears.
+  async function save() {
+    if (readOnly || saveState === "saving") return;
+    if (name.trim() === "") {
+      setSaveHint("need_name");
+      return;
+    }
+    if (widgets.length === 0 || widgets.some((d) => isIncomplete(d, opts))) {
+      setSaveHint("need_chart");
+      return;
+    }
+    setSaveHint("");
+    const out: Widget[] = [];
+    for (const d of widgets) {
+      const q = buildQuery(schemaId, d, opts);
+      if (!q) {
+        setSaveHint("need_chart");
+        return;
+      }
+      out.push(draftToWidget(d, q, d.title.trim() || autoTitle(d)));
+    }
+    const input: DashboardInput = {
+      name: name.trim().slice(0, MAX_TITLE),
+      schema: schemaId,
+      description,
+      widgets: out,
+    };
+    setSaveState("saving");
+    try {
+      if (id) {
+        await updateDashboard(id, input);
+        setSaveState("saved");
+      } else {
+        const created = await createDashboard(input);
+        navigate(`/reports/builder/${created.id}`, { replace: true, state: { justSaved: true } });
+      }
+    } catch {
+      setSaveState("error");
+    }
   }
 
   // ─── Styles (index.css tokens only) ───────────────────────────────────────
@@ -211,10 +299,67 @@ export default function DashboardBuilderPage() {
   const dimensionTables = Array.from(new Set(opts.dimensions.map((d) => d.table)));
   const dimensionsLocked = readOnly || !selected || selected.chart_type === "kpi";
 
+  if (id && loadState !== "idle") {
+    const key =
+      loadState === "loading"
+        ? "bi_dashboard_loading"
+        : loadState === "notfound"
+          ? "bi_dashboard_not_found"
+          : "bi_dashboard_load_error";
+    return (
+      <AppShell pageTitle={t("nav_dashboard_builder")} userRole="admin">
+        <div style={{ padding: stacked ? 16 : 24 }}>
+          <p style={{ ...muted, color: loadState === "loading" ? undefined : "var(--color-error)" }}>{t(key)}</p>
+        </div>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell pageTitle={t("nav_dashboard_builder")} userRole="admin">
       <div style={{ padding: stacked ? 16 : 24 }}>
-        <h2 style={{ margin: "0 0 16px", fontSize: 20, fontWeight: 600 }}>{t("bi_builder_title")}</h2>
+        <h2 style={{ margin: "0 0 16px", fontSize: 20, fontWeight: 600 }}>
+          {id && name ? name : t("bi_builder_title")}
+        </h2>
+
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 16 }}>
+          <div style={{ flex: "1 1 260px", maxWidth: 420 }}>
+            <label style={label} htmlFor="bi-dname">{t("bi_builder_name_label")}</label>
+            <input
+              id="bi-dname"
+              style={field}
+              value={name}
+              maxLength={MAX_TITLE}
+              placeholder={t("bi_builder_name_placeholder")}
+              onChange={(e) => setName(e.target.value)}
+              readOnly={readOnly}
+            />
+          </div>
+          {!readOnly && (
+            <button
+              style={{ ...primaryBtn, opacity: saveState === "saving" ? 0.6 : 1 }}
+              disabled={saveState === "saving"}
+              onClick={save}
+            >
+              {saveState === "saving" ? t("bi_builder_saving") : t("bi_builder_save")}
+            </button>
+          )}
+          {saveState === "saved" && (
+            <span role="status" style={{ fontSize: 13, color: "var(--color-text)" }}>
+              {t("bi_builder_save_success")}
+            </span>
+          )}
+          {saveState === "error" && (
+            <span role="alert" style={{ fontSize: 13, color: "var(--color-error)" }}>
+              {t("bi_builder_save_error")}
+            </span>
+          )}
+          {saveHint !== "" && saveState !== "error" && (
+            <span role="alert" style={{ fontSize: 13, color: "var(--color-error)" }}>
+              {t(saveHint === "need_name" ? "bi_builder_save_need_name" : "bi_builder_save_need_chart")}
+            </span>
+          )}
+        </div>
 
         {readOnly && (
           <div role="status" style={notice}>

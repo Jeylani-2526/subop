@@ -1,5 +1,5 @@
 // services/bi-dashboard/frontend/api/biClient.ts
-// M9W30T8 — POST /bi/query şimdi; dashboard endpoint'leri W31'de doldurulacak
+// M9W30T8 — POST /bi/query; M9W31T12 — dashboard endpoints
 
 import type {
   BiQuery,
@@ -64,27 +64,48 @@ export async function runQuery(query: BiQuery): Promise<QueryResult> {
   return res.json();
 }
 
-// W31 — GET /bi/dashboards
+// GET /bi/dashboards
 export async function listDashboards(): Promise<DashboardSummary[]> {
-  throw new Error("listDashboards: W31'de implement edilecek");
+  const res = await fetch(`${BASE_URL}/bi/dashboards`);
+  if (!res.ok) await throwBiError(res);
+  return res.json();
 }
 
-// W31 — POST /bi/dashboards
+// POST /bi/dashboards
 export async function createDashboard(
-  _dashboard: DashboardInput,
+  dashboard: DashboardInput,
 ): Promise<Dashboard> {
-  throw new Error("createDashboard: W31'de implement edilecek");
+  const res = await fetch(`${BASE_URL}/bi/dashboards`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dashboard),
+  });
+  if (!res.ok) await throwBiError(res);
+  return res.json();
 }
 
-// W31 — GET /bi/dashboards/{id}
-export async function getDashboard(_id: string): Promise<Dashboard> {
-  throw new Error("getDashboard: W31'de implement edilecek");
+// GET /bi/dashboards/{id}
+export async function getDashboard(id: string): Promise<Dashboard> {
+  const res = await fetch(
+    `${BASE_URL}/bi/dashboards/${encodeURIComponent(id)}`,
+  );
+  if (!res.ok) await throwBiError(res);
+  return res.json();
 }
 
-// W31 — PUT /bi/dashboards/{id}
+// PUT /bi/dashboards/{id}
 export async function updateDashboard(
-  _id: string,
-  _dashboard: DashboardInput,
+  id: string,
+  dashboard: DashboardInput,
 ): Promise<Dashboard> {
-  throw new Error("updateDashboard: W31'de implement edilecek");
+  const res = await fetch(
+    `${BASE_URL}/bi/dashboards/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(dashboard),
+    },
+  );
+  if (!res.ok) await throwBiError(res);
+  return res.json();
 }
