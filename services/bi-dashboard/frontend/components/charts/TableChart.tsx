@@ -1,6 +1,8 @@
 // services/bi-dashboard/frontend/components/charts/TableChart.tsx
 // Any valid query result as a table. Measures use the active-language number
-// format; a missing (null) value shows "Unknown".
+// format; a missing (null) value shows "Unknown". Headers are plain phrases
+// (contract Section 10): the measure column takes the caller's label, a
+// dimension column drops its table prefix.
 import { useT } from "../../src/i18n/LanguageProvider";
 import { makeFormatter } from "./chartUtils";
 import TruncatedNote from "./TruncatedNote";
@@ -8,12 +10,28 @@ import type { QueryColumn, QueryResult, QueryRow } from "./chartTypes";
 
 interface TableChartProps {
   result: QueryResult;
+  label?: string; // header of the measure column, e.g. "Total of amount"
 }
 
-export default function TableChart({ result }: TableChartProps) {
+const shortName = (name: string) => name.replace(/^.*\./, "");
+
+export default function TableChart({ result, label }: TableChartProps) {
   const { t, language } = useT();
   const fmt = makeFormatter(language);
   const unknown = t("bi_value_unknown");
+
+  const firstMeasure = result.columns.find((c) => c.role === "measure");
+
+  function headerText(c: QueryColumn): string {
+    if (c.role === "measure") return label && c === firstMeasure ? label : c.name;
+    if (c.role === "date") return c.name;
+    const short = shortName(c.name);
+    const clash =
+      result.columns.filter(
+        (x) => x.role !== "measure" && x.role !== "date" && shortName(x.name) === short,
+      ).length > 1;
+    return clash ? c.name : short;
+  }
 
   function cellText(col: QueryColumn, row: QueryRow): string {
     const v = row[col.name];
@@ -47,7 +65,7 @@ export default function TableChart({ result }: TableChartProps) {
                     background: "var(--color-surface, #fff)",
                   }}
                 >
-                  {c.name}
+                  {headerText(c)}
                 </th>
               ))}
             </tr>

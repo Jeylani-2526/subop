@@ -49,7 +49,7 @@ function useViewportWidth(): number {
 export default function DashboardBuilderPage() {
   const { t } = useT();
   const width = useViewportWidth();
-  const readOnly = width < 767;
+  const readOnly = width <= 767;
   const stacked = width < 900;
 
   const [schemas, setSchemas] = useState<WarehouseSchema[]>([]);
