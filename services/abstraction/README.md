@@ -19,3 +19,7 @@ with zero code change when switching the underlying database engine.
 ## Architecture Constraint
 
 Column masking is enforced server-side at this layer — never client-side.
+
+
+The current abstraction-layer unit-test suite passes all 15 tests
+(verified on 24 December 2026).

@@ -1,6 +1,5 @@
-# Module 6b — BI Dashboard Backend
+# BI Dashboard Backend
 
-FastAPI endpoints for BI queries, dashboard configuration, and PDF/Excel export.
+The BI backend implementation is located in [`services/bi/`](../../bi/).
 
-**Status:** ⏳ Scheduled for M9 (1 Dec – 28 Dec 2026)
-**Owner:** Beyza + Omer
+See the [BI Backend README](../../bi/README.md) for the current implementation status, architecture, main files and supported features.
