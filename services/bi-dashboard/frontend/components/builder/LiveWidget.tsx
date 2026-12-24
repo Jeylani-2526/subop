@@ -74,6 +74,6 @@ export default function LiveWidget({ chartType, query, label }: LiveWidgetProps)
     case "kpi":
       return <KpiTile result={result} measureLabel={label} />;
     default:
-      return <TableChart result={result} />;
+      return <TableChart result={result} label={label} />;
   }
 }
