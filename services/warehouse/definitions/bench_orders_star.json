@@ -1,0 +1,50 @@
+{
+  "name": "bench_orders_star",
+  "version": 1,
+  "description": "Orders star schema over generated benchmark data (schema bench). No personal data.",
+  "source": {
+    "connector_type": "postgresql",
+    "connection_ref": "pg-main"
+  },
+  "fact": {
+    "name": "fact_bench_orders",
+    "source_table": "bench.orders",
+    "columns": {
+      "id": "bigint",
+      "customer_id": "bigint",
+      "status": "varchar(32)",
+      "quantity": "integer",
+      "amount": "numeric(12,2)",
+      "created_at": "timestamptz"
+    },
+    "business_key": ["id"],
+    "measures": ["quantity", "amount"],
+    "dimension_keys": {
+      "customer_id": "dim_bench_customer",
+      "created_at": "dim_bench_date"
+    },
+    "personal_data": false
+  },
+  "dimensions": [
+    {
+      "name": "dim_bench_customer",
+      "source_table": "bench.customers",
+      "columns": {
+        "id": "bigint",
+        "city": "varchar(64)"
+      },
+      "business_key": ["id"],
+      "scd_type": 1,
+      "personal_data": false
+    },
+    {
+      "name": "dim_bench_date",
+      "derived_from": {
+        "kind": "date",
+        "column": "created_at"
+      },
+      "scd_type": 1,
+      "personal_data": false
+    }
+  ]
+}
