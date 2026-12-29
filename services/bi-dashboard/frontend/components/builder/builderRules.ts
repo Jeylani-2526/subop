@@ -4,16 +4,21 @@
 
 import type {
   Aggregate,
+  BiFilter,
   BiQuery,
   ChartType,
   DateGrain,
+  FilterOp,
+  Scalar,
   Widget,
   WidgetLayout,
 } from "../../api/biTypes";
-import type { WarehouseSchema } from "../../api/warehouseTypes";
+import type { CanonicalType, WarehouseSchema } from "../../api/warehouseTypes";
 
 export const MAX_WIDGETS = 20;
 export const MAX_TITLE = 100;
+export const MAX_FILTERS = 20; // contract Section 3: 0 to 20 per query
+export const MAX_IN_VALUES = 1000; // contract: "in" takes 1 to 1000 values
 
 export interface MeasureOption {
   id: string; // "sum(fact_orders.amount)"
@@ -29,6 +34,13 @@ export interface DimensionOption {
   key: boolean; // a business key (an id, not a label people read)
 }
 
+export interface FilterColumn {
+  column: string; // "dim_customer.city"
+  table: string;
+  name: string;
+  type: CanonicalType;
+}
+
 export interface WidgetDraft {
   id: string;
   title: string;
@@ -36,6 +48,7 @@ export interface WidgetDraft {
   measure: string; // MeasureOption.id
   dimension: string; // "" or a table-qualified column
   date_grain: DateGrain | "";
+  filters: BiFilter[]; // always complete: the panel only adds a finished filter
   layout: WidgetLayout;
 }
 
@@ -108,6 +121,111 @@ export function optionsFor(schema: WarehouseSchema | undefined): Options {
   };
 }
 
+// ─── Filters (M9W32T7) ───────────────────────────────────────────────────────
+
+// Section 3, "In a filter": fact measures, business keys, attributes, tracked
+// attributes and date parts. Binary and JSON columns cannot be compared in plain words.
+const FILTER_ROLES = [...DIMENSION_ROLES, "measure"];
+
+export function listFilterColumns(schema: WarehouseSchema | undefined): FilterColumn[] {
+  if (!schema) return [];
+  const out: FilterColumn[] = [];
+  for (const tbl of schema.tables) {
+    for (const c of tbl.columns) {
+      if (!FILTER_ROLES.includes(c.role)) continue;
+      if (c.canonical_type === "JSON" || c.canonical_type === "BINARY") continue;
+      out.push({
+        column: `${tbl.name}.${c.name}`,
+        table: tbl.name,
+        name: c.name,
+        type: c.canonical_type,
+      });
+    }
+  }
+  return out;
+}
+
+export type ValueKind = "text" | "bool" | "number" | "date";
+
+export function valueKind(type: CanonicalType): ValueKind {
+  switch (type) {
+    case "INTEGER":
+    case "BIGINT":
+    case "DECIMAL":
+      return "number";
+    case "BOOLEAN":
+      return "bool";
+    case "DATE":
+    case "TIMESTAMP":
+      return "date";
+    default:
+      return "text";
+  }
+}
+
+// Plain-word conditions per column type: "is", "is one of", "between",
+// "at least", "at most". A timestamp is never matched with "is" (a whole day is
+// not one instant), so it gets the range conditions only.
+export function opsForType(type: CanonicalType): FilterOp[] {
+  switch (valueKind(type)) {
+    case "text":
+      return ["eq", "in"];
+    case "bool":
+      return ["eq"];
+    case "number":
+      return ["eq", "between", "gte", "lte"];
+    default:
+      return type === "TIMESTAMP" ? ["between", "gte", "lte"] : ["eq", "between", "gte", "lte"];
+  }
+}
+
+export type FilterResult =
+  | { filter: BiFilter }
+  | { error: "value" | "range" };
+
+// Turns what the person typed or picked into a typed filter (contract:
+// a number for numeric columns, "YYYY-MM-DD" for DATE, ISO 8601 for TIMESTAMP).
+export function makeFilter(col: FilterColumn, op: FilterOp, raws: string[]): FilterResult {
+  const cleaned = raws.map((s) => s.trim());
+  if (cleaned.length === 0 || cleaned.some((s) => s === "")) return { error: "value" };
+  const kind = valueKind(col.type);
+
+  const parse = (s: string, endOfDay: boolean): Scalar | null => {
+    if (kind === "number") {
+      const n = Number(s);
+      return Number.isFinite(n) ? n : null;
+    }
+    if (kind === "bool") return s === "true";
+    if (col.type === "TIMESTAMP") return endOfDay ? `${s}T23:59:59` : `${s}T00:00:00`;
+    return s;
+  };
+
+  if (op === "between") {
+    if (cleaned.length !== 2) return { error: "value" };
+    const lo = parse(cleaned[0], false);
+    const hi = parse(cleaned[1], true);
+    if (lo === null || hi === null) return { error: "value" };
+    const inverted = kind === "number" ? Number(lo) > Number(hi) : String(lo) > String(hi);
+    if (inverted) return { error: "range" };
+    return { filter: { column: col.column, op, value: [lo, hi] } };
+  }
+
+  if (op === "in") {
+    if (cleaned.length > MAX_IN_VALUES) return { error: "value" };
+    const values: Scalar[] = [];
+    for (const s of cleaned) {
+      const v = parse(s, false);
+      if (v === null) return { error: "value" };
+      values.push(v);
+    }
+    return { filter: { column: col.column, op, value: values } };
+  }
+
+  const v = parse(cleaned[0], op === "lte");
+  if (v === null) return { error: "value" };
+  return { filter: { column: col.column, op, value: v } };
+}
+
 // Short labels: the column name, or "table.column" when two columns share a name
 // (fact_orders.id and dim_customer.id).
 export function shortLabels(columns: string[]): Record<string, string> {
@@ -147,6 +265,7 @@ export function newDraft(
     measure,
     dimension,
     date_grain: "",
+    filters: [],
     layout: defaultLayout(index),
   };
 }
@@ -212,6 +331,7 @@ export function buildQuery(
     if (d.dimension) q.dimensions = [d.dimension];
     if (d.date_grain) q.date_grain = d.date_grain;
   }
+  if (d.filters.length > 0) q.filters = d.filters;
   return q;
 }
 
@@ -228,6 +348,7 @@ export function widgetToDraft(w: Widget): WidgetDraft {
     measure: m ? `${m.agg}(${m.column})` : "",
     dimension: w.query.dimensions?.[0] ?? "",
     date_grain: w.query.date_grain ?? "",
+    filters: w.query.filters ?? [],
     layout: w.layout,
   };
 }

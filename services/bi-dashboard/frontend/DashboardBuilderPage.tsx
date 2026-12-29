@@ -1,6 +1,6 @@
 // services/bi-dashboard/frontend/DashboardBuilderPage.tsx
 // M9W31T11 — Dashboard builder on the live query API (carried from M9W30T9).
-// M9W31T12 adds save, list and reopen (/reports/builder/:id); filters in Week 32.
+// M9W31T12 adds save, list and reopen (/reports/builder/:id); M9W32T7 adds filters.
 
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -15,12 +15,14 @@ import {
 } from "./api/biClient";
 import { ChartFrame } from "./components/charts";
 import LiveWidget from "./components/builder/LiveWidget";
+import FilterPanel, { FilterChips } from "./components/builder/FilterPanel";
 import {
   MAX_TITLE,
   MAX_WIDGETS,
   buildQuery,
   draftToWidget,
   isIncomplete,
+  listFilterColumns,
   newDraft,
   optionsFor,
   shortLabels,
@@ -118,6 +120,12 @@ export default function DashboardBuilderPage() {
   const measureLabels = useMemo(
     () => shortLabels(Array.from(new Set(opts.measures.map((m) => m.column)))),
     [opts.measures],
+  );
+
+  const filterColumns = useMemo(() => listFilterColumns(schema), [schema]);
+  const filterLabels = useMemo(
+    () => shortLabels(filterColumns.map((c) => c.column)),
+    [filterColumns],
   );
 
   const selected = widgets.find((w) => w.id === selectedId) ?? null;
@@ -268,13 +276,13 @@ export default function DashboardBuilderPage() {
     display: "block",
     width: "100%",
     textAlign: "left",
-    padding: "7px 10px",
-    marginBottom: 6,
+    padding: "5px 10px",
+    marginBottom: 4,
     border: "1px solid var(--color-border)",
     borderRadius: 6,
     background: "var(--color-surface)",
     color: "var(--color-text)",
-    fontSize: 13,
+    fontSize: 12,
     cursor: "pointer",
   };
   const muted: React.CSSProperties = {
@@ -293,7 +301,16 @@ export default function DashboardBuilderPage() {
 
   const layoutStyle: React.CSSProperties = stacked
     ? { display: "flex", flexDirection: "column", gap: 16 }
-    : { display: "grid", gridTemplateColumns: "240px 1fr 260px", gap: 16, alignItems: "start" };
+    : {
+        display: "grid",
+        gridTemplateColumns: "240px 1fr 280px",
+        gap: 16,
+        alignItems: "stretch",
+        height: "calc(100vh - 150px)",
+        minHeight: 460,
+      };
+  // Wide screens: the panels share one screen height and scroll inside themselves.
+  const panel: React.CSSProperties = stacked ? card : { ...card, overflowY: "auto", minHeight: 0 };
 
   // Dimension chips, grouped by table so "id" of two tables never looks the same.
   const dimensionTables = Array.from(new Set(opts.dimensions.map((d) => d.table)));
@@ -318,11 +335,10 @@ export default function DashboardBuilderPage() {
   return (
     <AppShell pageTitle={t("nav_dashboard_builder")} userRole="admin">
       <div style={{ padding: stacked ? 16 : 24 }}>
-        <h2 style={{ margin: "0 0 16px", fontSize: 20, fontWeight: 600 }}>
-          {id && name ? name : t("bi_builder_title")}
-        </h2>
-
-        <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 16 }}>
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 12 }}>
+          <h2 style={{ margin: "0 12px 4px 0", fontSize: 20, fontWeight: 600 }}>
+            {id && name ? name : t("bi_builder_title")}
+          </h2>
           <div style={{ flex: "1 1 260px", maxWidth: 420 }}>
             <label style={label} htmlFor="bi-dname">{t("bi_builder_name_label")}</label>
             <input
@@ -369,7 +385,7 @@ export default function DashboardBuilderPage() {
 
         <div style={layoutStyle}>
           {/* 1 — Data panel: only the columns contract Section 3 allows */}
-          <section style={card}>
+          <section style={panel}>
             <div style={zoneTitle}>{t("bi_zone_data")}</div>
             <label style={label} htmlFor="bi-schema">{t("bi_builder_schema_label")}</label>
             <select
@@ -440,7 +456,7 @@ export default function DashboardBuilderPage() {
           </section>
 
           {/* 2 — Canvas: every chart runs its query on the live API */}
-          <section style={card}>
+          <section style={panel}>
             <div style={zoneTitle}>{t("bi_zone_canvas")}</div>
 
             {widgets.length === 0 ? (
@@ -480,6 +496,19 @@ export default function DashboardBuilderPage() {
                       }}
                     >
                       <ChartFrame title={w.title || autoTitle(w)}>
+                        <FilterChips
+                          filters={w.filters}
+                          labels={filterLabels}
+                          onRemove={
+                            readOnly
+                              ? undefined
+                              : (i) =>
+                                  updateWidget(w.id, (d) => ({
+                                    ...d,
+                                    filters: d.filters.filter((_, j) => j !== i),
+                                  }))
+                          }
+                        />
                         {query && m ? (
                           <LiveWidget chartType={w.chart_type} query={query} label={measurePhrase(m)} />
                         ) : (
@@ -507,7 +536,7 @@ export default function DashboardBuilderPage() {
           </section>
 
           {/* 3 — Settings */}
-          <section style={card}>
+          <section style={panel}>
             <div style={zoneTitle}>{t("bi_zone_settings")}</div>
             {!selected ? (
               <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: 0 }}>{t("bi_settings_select")}</p>
@@ -590,6 +619,22 @@ export default function DashboardBuilderPage() {
                       ))}
                     </select>
                   </div>
+                )}
+                {!readOnly && (
+                  <FilterPanel
+                    key={selected.id}
+                    schemaId={schemaId}
+                    columns={filterColumns}
+                    labels={filterLabels}
+                    filters={selected.filters}
+                    baseQuery={buildQuery(schemaId, selected, opts)}
+                    valueMeasure={
+                      opts.measures[0]
+                        ? { column: opts.measures[0].column, agg: opts.measures[0].agg }
+                        : null
+                    }
+                    onChange={(next) => updateWidget(selected.id, (d) => ({ ...d, filters: next }))}
+                  />
                 )}
                 {isIncomplete(selected, opts) && (
                   <p style={{ ...muted, margin: 0 }}>{t("bi_widget_incomplete")}</p>
