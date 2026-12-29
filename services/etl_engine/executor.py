@@ -44,7 +44,8 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Tuple
+from itertools import groupby, islice
+from typing import Any, Callable, Dict, Iterator, List, Tuple
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _THIS_DIR not in sys.path:
@@ -132,6 +133,7 @@ def execute_pipeline(pipeline: PipelineDefinition, pipeline_id: str) -> Dict[str
     logs: List[str] = []
     source_layer = None
     target_layer = None
+    rows_written = 0
 
     try:
         run_store.update_run(run_id, status="running", started_at=_now())
@@ -171,8 +173,15 @@ def execute_pipeline(pipeline: PipelineDefinition, pipeline_id: str) -> Dict[str
         )
 
         # --- Write target ---
-        rows_written, write_logs = _write_target(target_layer, pipeline, rows)
-        logs.extend(write_logs)
+        # write_mode SQL generation is still an open item, so an upsert is
+        # logged rather than silently claimed.
+        if pipeline.target.write_mode == "upsert":
+            logs.append(
+                "write_mode is 'upsert' but conflict-resolution SQL isn't implemented "
+                "yet (Week 16 scope) — rows were written as plain inserts."
+            )
+        for committed in _write_target(target_layer, pipeline, rows):
+            rows_written += committed
         logs.append(f"Wrote {rows_written} row(s) to '{pipeline.target.object}'.")
 
         run = run_store.update_run(
@@ -211,10 +220,16 @@ def execute_pipeline(pipeline: PipelineDefinition, pipeline_id: str) -> Dict[str
 
     except ConnectorError as exc:
         logs.append(f"Run failed: {exc.message}")
+        if rows_written:
+            logs.append(
+                f"{rows_written} row(s) were already committed to "
+                f"'{pipeline.target.object}' and stay there."
+            )
         return run_store.update_run(
             run_id,
             status="failed",
             finished_at=_now(),
+            rows_written=rows_written,
             logs=logs,
             error=exc.to_envelope(),
         )
@@ -287,6 +302,20 @@ _PLACEHOLDER_STYLE: Dict[str, str] = {
 # behavior (pyformat) rather than this map silently guessing a new
 # default for it.
 _DEFAULT_PLACEHOLDER_STYLE = "%s"
+
+# M9W32T5: the most rows and the most values one INSERT carries, per target
+# connector_type. SQL Server refuses more than 1,000 rows or 2,100 values in
+# one statement, and older SQLite versions more than 999 values. PostgreSQL
+# and MySQL have no such limit here, because their drivers put the values into
+# the SQL text; 50,000 only keeps one statement small when a table is wide. A
+# type that is not listed, such as oracle, is written row by row.
+_INSERT_LIMITS: Dict[str, Tuple[int, int]] = {
+    "postgresql": (1000, 50_000),
+    "mysql": (1000, 50_000),
+    "mssql": (1000, 2000),
+    "sqlite": (1000, 999),
+}
+_ROW_BY_ROW = (1, 1)
 
 
 def _column_types_from_casts(pipeline: PipelineDefinition) -> Dict[str, str]:
@@ -384,44 +413,45 @@ def _run_transformations(
     return rows, logs
 
 
+def _insert_batches(
+    rows: List[Dict[str, Any]], connector_type: str
+) -> Iterator[List[Dict[str, Any]]]:
+    """
+    Split `rows`, in order, into batches that fit one INSERT each.
+
+    All rows of a batch have the same columns, because an INSERT names its
+    columns once; a row with other columns starts a new batch.
+    """
+    max_rows, max_values = _INSERT_LIMITS.get(connector_type, _ROW_BY_ROW)
+    for columns, same_columns in groupby(rows, key=tuple):
+        size = max(1, min(max_rows, max_values // max(1, len(columns))))
+        while batch := list(islice(same_columns, size)):
+            yield batch
+
+
 def _write_target(
     target_layer: Any, pipeline: PipelineDefinition, rows: List[Dict[str, Any]]
-) -> Tuple[int, List[str]]:
+) -> Iterator[int]:
     """
-    Write the transformed rows to the pipeline's target object.
+    Write the rows to the target object, yielding each batch's row count
+    once that batch is committed.
 
-    write_mode (upsert/append) is a DSL-level field (Section 2.1); the
-    actual upsert-vs-append SQL construction (conflict targets, key
-    columns) is target-object-specific and remains out of scope —
-    Week 16 hardens transformation execution and the Data Quality hook
-    (see module docstring), not write_mode SQL generation, which stays
-    an open item. Every row is written via a plain INSERT through
-    execute_write today, regardless of write_mode, so control flow and
-    run accounting are correct now; this is logged explicitly (rather
-    than silently claiming upsert behavior it doesn't yet have) so a
-    run's logs never overstate what happened.
+    Every batch is one plain INSERT and one commit, whatever write_mode says.
+    If a batch fails, none of its rows are written and the batches before it
+    stay, so the caller's running total is what the target really holds.
     """
-    logs: List[str] = []
-    if pipeline.target.write_mode == "upsert":
-        logs.append(
-            "write_mode is 'upsert' but conflict-resolution SQL isn't implemented yet "
-            "(Week 16 scope) — rows were written as plain inserts."
-        )
-
-    written = 0
     placeholder = _PLACEHOLDER_STYLE.get(
         pipeline.target.connector_type, _DEFAULT_PLACEHOLDER_STYLE
     )
-    for row in rows:
-        columns = ", ".join(row.keys())
-        placeholders = ", ".join([placeholder] * len(row))
-        sql = (
-            f"INSERT INTO {pipeline.target.object} ({columns}) VALUES ({placeholders})"
+    for batch in _insert_batches(rows, pipeline.target.connector_type):
+        columns = ", ".join(batch[0])
+        one_row = "(" + ", ".join([placeholder] * len(batch[0])) + ")"
+        target_layer.execute_write(
+            f"INSERT INTO {pipeline.target.object} ({columns}) VALUES "
+            + ", ".join([one_row] * len(batch)),
+            tuple(value for row in batch for value in row.values()),
         )
-        target_layer.execute_write(sql, tuple(row.values()))
-        written += 1
-
-    return written, logs
+        yield len(batch)
 
 
 # ---------------------------------------------------------------------------
