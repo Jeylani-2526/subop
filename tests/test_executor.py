@@ -1,7 +1,9 @@
 """Tests for the ETL Engine executor (M5W15T3)."""
 
 import json
+import os
 import sys
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List
@@ -15,7 +17,7 @@ import run_store  # noqa: E402
 from services.abstraction.abstraction_layer import (  # noqa: E402
     AbstractionLayer,
 )
-from services.connectors.errors import QueryError  # noqa: E402
+from services.connectors.errors import QueryError, WriteError  # noqa: E402
 from pipeline import parse_pipeline  # noqa: E402
 import executor  # noqa: E402
 import connection_resolver  # noqa: E402
@@ -182,7 +184,7 @@ def test_execute_pipeline_succeeds_with_no_transformations(patch_resolver):
     assert run["rows_written"] == 2
     assert run["started_at"] is not None
     assert run["finished_at"] is not None
-    assert len(target_connector.written_rows) == 2
+    assert target_connector.written_rows == [(1, "Alice", 2, "Bob")]
     assert source_connector.disconnected is True
     assert target_connector.disconnected is True
 
@@ -287,6 +289,229 @@ def test_write_target_uses_qmark_placeholders_for_sqlite(patch_resolver):
     assert target_connector.written_sql == [
         "INSERT INTO dim_customers (id, name) VALUES (?, ?)"
     ]
+
+
+# ---------------------------------------------------------------------------
+# Batch writes (M9W32T5)
+# ---------------------------------------------------------------------------
+
+
+class FailsOnSecondWrite(FakeConnector):
+    def execute_write(self, sql, params=None):
+        if self.written_sql:
+            raise WriteError(
+                "simulated failure in the second batch",
+                error_code="FAKE_WRITE_FAILED",
+                connector_type="postgresql",
+                retryable=False,
+            )
+        return super().execute_write(sql, params)
+
+
+def _batch_sizes(rows, connector_type):
+    return [len(b) for b in executor._insert_batches(rows, connector_type)]
+
+
+def _rows(count, columns=2):
+    return [{f"c{n}": (i, n) for n in range(columns)} for i in range(count)]
+
+
+def _run_to(target, rows, patch_resolver, connector_type="postgresql"):
+    patch_resolver("app-db", FakeConnector(rows=rows))
+    patch_resolver("warehouse", target, database=connector_type)
+    doc = _valid_doc()
+    doc["target"]["connector_type"] = connector_type
+    return executor.execute_pipeline(parse_pipeline(doc), pipeline_id="pipe-batch")
+
+
+def test_last_batch_that_is_not_full_is_written(patch_resolver):
+    target = FakeConnector()
+    rows = [{"id": i, "name": f"n{i}"} for i in range(2500)]
+
+    run = _run_to(target, rows, patch_resolver)
+
+    assert run["status"] == "succeeded"
+    assert run["rows_written"] == 2500
+    assert [sql.count("(%s, %s)") for sql in target.written_sql] == [1000, 1000, 500]
+    # Every value arrives once, in the order it was read.
+    sent = [value for params in target.written_rows for value in params]
+    assert sent == [value for row in rows for value in row.values()]
+
+
+def test_failure_in_second_batch_reports_the_committed_rows(patch_resolver):
+    target = FailsOnSecondWrite()
+
+    run = _run_to(target, _rows(2500), patch_resolver)
+
+    assert run["status"] == "failed"
+    assert run["error"]["error_code"] == "FAKE_WRITE_FAILED"
+    assert run["rows_written"] == 1000
+    assert run["logs"][-1] == (
+        "1000 row(s) were already committed to 'dim_customers' and stay there."
+    )
+    assert target.disconnected is True
+
+
+def test_failure_in_first_batch_reports_no_committed_rows(patch_resolver):
+    run = _run_to(FakeConnector(fail_on_write=True), _rows(3), patch_resolver)
+
+    assert run["status"] == "failed"
+    assert run["rows_written"] == 0
+    assert not any("already committed" in line for line in run["logs"])
+
+
+@pytest.mark.parametrize(
+    "connector_type, columns, expected",
+    [
+        ("postgresql", 5, [1000, 200]),
+        ("mysql", 5, [1000, 200]),
+        # SQL Server: 1,000 rows and 2,100 values at most, so 5 columns
+        # already lower the number of rows.
+        ("mssql", 2, [1000, 200]),
+        ("mssql", 5, [400, 400, 400]),
+        ("sqlite", 5, [199] * 6 + [6]),
+        # More columns than values allowed: still one row, never none.
+        ("sqlite", 1001, [1] * 1200),
+        # No limits listed: row by row, as before.
+        ("oracle", 5, [1] * 1200),
+    ],
+)
+def test_batch_size_depends_on_connector_and_columns(connector_type, columns, expected):
+    assert _batch_sizes(_rows(1200, columns), connector_type) == expected
+
+
+def test_row_with_other_columns_starts_a_new_batch(patch_resolver):
+    target = FakeConnector()
+    rows = [{"id": 1, "a": 1}, {"id": 2, "a": 2}, {"id": 3}, {"id": 4, "a": 4}]
+
+    run = _run_to(target, rows, patch_resolver)
+
+    assert run["rows_written"] == 4
+    assert list(zip(target.written_sql, target.written_rows)) == [
+        ("INSERT INTO dim_customers (id, a) VALUES (%s, %s), (%s, %s)", (1, 1, 2, 2)),
+        ("INSERT INTO dim_customers (id) VALUES (%s)", (3,)),
+        ("INSERT INTO dim_customers (id, a) VALUES (%s, %s)", (4, 4)),
+    ]
+
+
+def _sqlite(tmp_path):
+    from services.connectors import sqlite_connector as c
+
+    return c.SQLiteConnector(c.ConnectionConfig(str(tmp_path / "batch.db")))
+
+
+def _postgresql(_):
+    from services.connectors import postgres_connector as c
+
+    return c.PostgresConnector(
+        c.ConnectionConfig(
+            host=os.getenv("POSTGRES_HOST", "127.0.0.1"),
+            port=int(os.getenv("POSTGRES_PORT", 5433)),
+            database=os.getenv("POSTGRES_DB", "subop"),
+            username=os.getenv("POSTGRES_USER", "subop"),
+            password=os.getenv("POSTGRES_PASSWORD", "subop_dev"),
+        )
+    )
+
+
+def _mysql(_):
+    from services.connectors import mysql_connector as c
+
+    return c.MySQLConnector(
+        c.ConnectionConfig(
+            host=os.environ["MYSQL_HOST"],
+            port=int(os.environ["MYSQL_PORT"]),
+            database=os.environ["MYSQL_DATABASE"],
+            username=os.environ["MYSQL_USER"],
+            password=os.environ["MYSQL_PASSWORD"],
+        )
+    )
+
+
+def _mssql(_):
+    from services.connectors import mssql_connector as c
+
+    return c.MSSQLConnector(
+        c.ConnectionConfig(
+            host=os.environ["MSSQL_HOST"],
+            port=int(os.environ["MSSQL_PORT"]),
+            database=os.environ["MSSQL_DATABASE"],
+            username=os.environ["MSSQL_USERNAME"],
+            password=os.environ["MSSQL_SA_PASSWORD"],
+        )
+    )
+
+
+def _needs(variable):
+    return pytest.mark.skipif(
+        variable not in os.environ, reason=f"{variable} is not set; runs in CI"
+    )
+
+
+@pytest.fixture(
+    params=[
+        pytest.param(("sqlite", _sqlite), id="sqlite"),
+        pytest.param(("postgresql", _postgresql), id="postgresql"),
+        pytest.param(("mysql", _mysql), id="mysql", marks=_needs("MYSQL_HOST")),
+        pytest.param(("mssql", _mssql), id="mssql", marks=_needs("MSSQL_HOST")),
+    ]
+)
+def real_target(request, tmp_path, monkeypatch):
+    """(connector_type, table, connector) on a real database."""
+    connector_type, build = request.param
+    connector = build(tmp_path)
+    connector.connect()
+    # The run closes its target; the test still reads the table afterwards.
+    monkeypatch.setattr(connection_resolver, "release_connection", lambda _: None)
+    table = f"test_batch_{uuid.uuid4().hex[:8]}"
+    text = "NVARCHAR(20)" if connector_type == "mssql" else "VARCHAR(20)"
+    connector.execute_write(
+        f"CREATE TABLE {table} (id INT NOT NULL PRIMARY KEY, city {text}, qty INT)"
+    )
+    yield connector_type, table, connector
+    connector.execute_write(f"DROP TABLE {table}")
+    connector.disconnect()
+
+
+def _run_to_real(real_target, rows, patch_resolver):
+    connector_type, table, connector = real_target
+    patch_resolver("app-db", FakeConnector(rows=rows))
+    patch_resolver("warehouse", connector, database=connector_type)
+    doc = _valid_doc()
+    doc["target"]["connector_type"] = connector_type
+    doc["target"]["object"] = table
+    run = executor.execute_pipeline(parse_pipeline(doc), pipeline_id="pipe-real")
+    stored = connector.execute_query(f"SELECT id, city, qty FROM {table} ORDER BY id")
+    return run, [dict(row) for row in stored]
+
+
+def _city_rows(count):
+    cities = ["Şanlıurfa", "İzmir", None]
+    return [
+        {"id": i, "city": cities[i % 3], "qty": None if i % 7 == 0 else i}
+        for i in range(1, count + 1)
+    ]
+
+
+def test_batches_store_every_row_on_a_real_database(real_target, patch_resolver):
+    rows = _city_rows(2100)
+
+    run, stored = _run_to_real(real_target, rows, patch_resolver)
+
+    assert run["status"] == "succeeded", run["logs"]
+    assert run["rows_written"] == 2100
+    assert stored == rows
+
+
+def test_failed_batch_leaves_what_rows_written_says(real_target, patch_resolver):
+    rows = _city_rows(2100)
+    rows[1500]["id"] = 1  # a duplicate key, after at least one full batch
+
+    run, stored = _run_to_real(real_target, rows, patch_resolver)
+
+    assert run["status"] == "failed"
+    assert 0 < run["rows_written"] <= 1500
+    assert stored == rows[: run["rows_written"]]
 
 
 # ---------------------------------------------------------------------------
