@@ -217,6 +217,11 @@ const tr = {
   bi_filter_preset_30: "Son 30 gün",
   bi_filter_preset_90: "Son 90 gün",
   bi_filter_preview: "Eklenecek filtre",
+  bi_filter_values_cut: "Yalnızca ilk 1000 değer listeleniyor; diğerleri bu listede yok.",
+  bi_data_search: "Ara…",
+  bi_data_no_match: "Eşleşen bir şey yok",
+  bi_data_pick_chart: "Gruplamak için önce bir grafik seçin",
+  bi_data_kpi_nogroup: "Tek sayı grafiğinde gruplama kullanılmaz",
   chart_loading: "Grafik yükleniyor...",
   chart_empty: "Gösterilecek veri yok.",
   // M9W30T9 — dashboard builder
