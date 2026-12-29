@@ -197,4 +197,141 @@ Proposed, for the sync to confirm. Anything a cut order moves out of M9 lands in
 
 ## Part B — Kickoff Notes
 
-*To be recorded at the sync on Wednesday 2 December 2026.*
+**Held:** Wednesday 2 December 2026.
+Items 1 to 6 record the sync. Item 7 lists the decisions taken after it, up to 28 December,
+under the day each was made. Item 8 lists the work that continues in M10.
+
+### 1. Scope and M8 Closure — Confirmed
+
+- **Scope: option (A), full roadmap scope,** as decided on 1 December. Drill-down stays
+  dropped. The team split stays Abdalla 40%, Beyza 40%, Omer 20%, with Mert outside it.
+- **M8 closure stands:** 12 of 14 criteria Done. The warehouse schema automation KPI is not
+  met and is measured again.
+- **A slip, not a cut-order step.** The M8 checklist and Part A of these notes were
+  committed on 1 December, one day after M8's close. M8's cut order never started, because
+  the SCD loader was green on 23 November. The M9 charter is corrected to say this.
+- **Rows deleted at the source** are handled together with CDC → SCD. Owner: Abdalla.
+- **The long-idle CDC latency check** stays optional, as an observation and not a KPI result.
+
+### 2. BI Build — Decided
+
+| Topic | Decision |
+|---|---|
+| Chart library | **Apache ECharts.** The three corrections to `chart_library_decision.md` were merged the same day (PR #58). Beyza adds the table chart. |
+| BI backend location | **A new `services/bi/` package**, mounted at `/api/bi` in `services/etl_engine/api/app.py`. |
+| Query model | **Structured JSON queries only, never SQL text.** Names are checked against `dw_meta.schema_registry`, values are bind parameters, and reads are read-only with a timeout. Responses say `masking: "not_enforced"` until M11. |
+| Dashboard storage | **`bi_meta.dashboards`** in the warehouse database, validated by Pydantic models. |
+| Data | **Demo data only** until M11 security is Done. |
+
+### 3. Dashboard Creation KPI Protocol — Decided
+
+- **Three participants** with no SQL knowledge, not on the team, working remotely.
+- One written task card, the same for everyone. No help once the timer starts.
+- Time runs from opening the builder to a saved dashboard that matches the card.
+- **Met when all three finish under 15:00,** recorded unrounded with a start and an end line
+  for each. A miss is recorded as not met, and the card is not made easier afterwards.
+- Participants appear in the record as P1 to P3, never by name.
+- Sessions were planned for 21–22 December. Item 7 records what changed.
+
+### 4. Cut Order — Decided
+
+**Trigger: Friday 18 December,** if export or snowflake is not green in CI. Steps, in order:
+
+1. Snowflake schemas move to M10 as stretch. Goal G5 says "star **or** snowflake".
+2. CDC → SCD moves to M10, together with rows deleted at the source.
+3. PDF export moves to M10. Excel export stays.
+
+**Never cut:** the query API, the dashboards API, the builder, the charts, the 15-minute KPI,
+the warehouse KPI re-run, the checklist, the merge and the report.
+
+### 5. Owners for M10–M12 — Decided
+
+The owner answers for the criterion. Mert is the second person who checks the result.
+
+| Criterion | Owner |
+|---|---|
+| Data quality | Abdalla |
+| Lineage and catalog | Beyza. Who builds the lineage backend: **to be decided at the M10 kickoff** |
+| RBAC, column masking, security validation | Abdalla |
+| Audit logs | Abdalla. May move to Omer; reviewed at the M10 kickoff |
+| KVKK / GDPR documentation | Abdalla |
+| Load test (5M rows) and zero-code-change re-validation | Abdalla |
+| Pilot institutions and system uptime | Abdalla |
+| Pilot satisfaction | Beyza |
+| Final documentation | Beyza coordinates |
+
+### 6. Pilot Outreach and Goal Gaps
+
+- **Pilot outreach.** Target: three named candidates by 28 December, owner Abdalla.
+  **Named so far: none.** The outreach continues in M10. Names are kept in the project
+  documents, and only the number is recorded here.
+- **Goals G2 and G3: a mixed route.**
+
+  | Gap | Decision |
+  |---|---|
+  | Incremental loading (G3) | Built in M11 |
+  | Streaming source (G2) | Emrah is asked to accept CDC as the streaming source |
+  | NoSQL source (G2) and parallel mode (G3) | Stretch |
+  | Anonymisation (G9) | Must-have in M11 |
+
+- The full must-have and stretch list for M10 is agreed at the M10 kickoff.
+- The new owners and the G2/G3 route go to Emrah with the M9 report.
+
+### 7. Decisions After the Sync
+
+| Date | Decision |
+|---|---|
+| **7 Dec** | The live-CDC workflow, the frontend CI job and the query timing check move from Omer to Abdalla. |
+| | **ETL speed KPI:** measure a baseline, add batch writes, then measure again under the same protocol. Both results are kept, unrounded. |
+| | Reading MySQL and MSSQL source columns moves from Week 31 to Week 32. |
+| **11 Dec** | A new warehouse schema version may only add columns. A dropped or retyped column stays a 409. |
+| | M9 charts are checked in the light theme only. |
+| **18 Dec** | **The cut order starts, all three steps:** snowflake (stretch), CDC → SCD and PDF export move to M10. |
+| | Reading MySQL and MSSQL source columns moves to M10. |
+| | The dashboard KPI sessions move to 23–24 December. |
+| | The second-person checks of the BI layer stay with Omer, as one clean-machine check. |
+| **25 Dec** | **Dashboard creation KPI: not met.** The sessions were not held, so there is no time to report. They are the first item in M10. |
+| | Schema versioning, column-added drift, the live-CDC workflow with the required frontend check, and BI query timing move to M10. |
+| | **Warehouse KPI:** the spec was not agreed with the advisor before the run. Beyza reviews it for fairness instead, and the M9 report says so. Abdalla does both halves, the generated half first. |
+| | Abdalla commits the restart verification record, with Mert as its author. |
+| | If the remaining work does not fit, Excel export moves first. |
+| **28 Dec** | **M9 keeps 28 December as its closing date.** Open work continues in M10 (item 8). |
+| | **ETL speed:** two runs before the fix and two after; the slower one counts. |
+| | **Abstraction performance:** both sides return rows with column names. All rules are in `overdue_kpi_protocols.md`. |
+| | **Warehouse KPI:** four tables of the public Northwind sample, no copy-paste in either half, and Beyza checks the four start and end times. |
+
+### 8. Work That Continues in M10
+
+Not done on 28 December. Nothing here is closed silently.
+
+| Item | Owner | When |
+|---|---|---|
+| ETL speed KPI: baseline, batch writes, second run | Abdalla | 29–30 December |
+| Warehouse KPI re-run, after Beyza's review of the spec | Abdalla | Thursday 31 December; backup Monday 4 January |
+| Abstraction performance KPI | Abdalla | Set in the M10 plan |
+| Dashboard KPI: task card and sessions | Beyza | First item in M10 |
+| Builder filters and the M9 frontend handoff | Beyza | Set in the M10 plan |
+| Excel export, then its button | Abdalla, Beyza | Set in the M10 plan |
+| PDF export, then its button | Abdalla, Beyza | Set in the M10 plan |
+| CDC → SCD, with rows deleted at the source | Abdalla | Set in the M10 plan |
+| Schema versioning, column-added drift, BI query timing | Abdalla | Set in the M10 plan |
+| MySQL and MSSQL source column reading | Abdalla | Set in the M10 plan |
+| Live-CDC workflow and the required frontend check | Abdalla | Set in the M10 plan |
+| Module READMEs and `.mailmap` (PR #70), then the clean-machine check | Omer | Set in the M10 plan |
+| Restart verification record, then the M8 checklist entry | Abdalla | Set in the M10 plan |
+| Second-person check of the KPI records | To be named | After the runs |
+| Three named pilot candidates | Abdalla | Set in the M10 plan |
+| M9 checklist, M10 notes Part A, merge into `main`, M9 report | Abdalla | Set in the M10 plan; the merge and the report come last |
+| Snowflake schemas; long-idle CDC latency check | Abdalla | Stretch |
+
+Until the first three rows have a result, those KPIs are recorded as **not measured,
+overdue**. The warehouse KPI also keeps its M8 result: not met.
+
+### 9. Team and Process
+
+- **Pull requests:** every task reaches `develop` through a PR with one reviewer, Abdalla's
+  included.
+- **Mert's push access: not confirmed.**
+- **Advisor reporting:** one report for M9, sent by email and not committed.
+- `SUBOP_Milestone_9.docx` is final against these notes. It is kept in the project
+  documents, not in the repository.
