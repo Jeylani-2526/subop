@@ -307,7 +307,7 @@ Not done on 28 December. Nothing here is closed silently.
 | Item | Owner | When |
 |---|---|---|
 | ETL speed KPI: baseline, batch writes, second run | Abdalla | 29–30 December |
-| Warehouse KPI re-run, after Beyza's review of the spec | Abdalla | Thursday 31 December; backup Monday 4 January |
+| Warehouse KPI re-run, with no second-person review or time check | Abdalla | Thursday 31 December; backup Monday 4 January |
 | Abstraction performance KPI | Abdalla | Set in the M10 plan |
 | Dashboard KPI: task card and sessions | Beyza | First item in M10 |
 | Builder filters and the M9 frontend handoff | Beyza | Set in the M10 plan |
