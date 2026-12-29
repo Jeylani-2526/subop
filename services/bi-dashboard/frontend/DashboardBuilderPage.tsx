@@ -16,6 +16,8 @@ import {
 import { ChartFrame } from "./components/charts";
 import LiveWidget from "./components/builder/LiveWidget";
 import FilterPanel, { FilterChips } from "./components/builder/FilterPanel";
+import DataPanel from "./components/builder/DataPanel";
+import type { MeasureKind } from "./components/builder/DataPanel";
 import {
   MAX_TITLE,
   MAX_WIDGETS,
@@ -272,19 +274,6 @@ export default function DashboardBuilderPage() {
     cursor: "pointer",
     fontSize: 14,
   };
-  const chip: React.CSSProperties = {
-    display: "block",
-    width: "100%",
-    textAlign: "left",
-    padding: "5px 10px",
-    marginBottom: 4,
-    border: "1px solid var(--color-border)",
-    borderRadius: 6,
-    background: "var(--color-surface)",
-    color: "var(--color-text)",
-    fontSize: 12,
-    cursor: "pointer",
-  };
   const muted: React.CSSProperties = {
     fontSize: 13,
     color: "var(--color-text-muted)",
@@ -312,9 +301,13 @@ export default function DashboardBuilderPage() {
   // Wide screens: the panels share one screen height and scroll inside themselves.
   const panel: React.CSSProperties = stacked ? card : { ...card, overflowY: "auto", minHeight: 0 };
 
-  // Dimension chips, grouped by table so "id" of two tables never looks the same.
-  const dimensionTables = Array.from(new Set(opts.dimensions.map((d) => d.table)));
-  const dimensionsLocked = readOnly || !selected || selected.chart_type === "kpi";
+  // Why grouping is unavailable right now (the data panel explains it).
+  const groupHint = !selected ? "pick_chart" : selected.chart_type === "kpi" ? "kpi" : "";
+
+  function measureKind(m: MeasureOption): MeasureKind {
+    if (m.orders) return "orders";
+    return m.agg === "avg" || m.agg === "min" || m.agg === "max" ? m.agg : "sum";
+  }
 
   if (id && loadState !== "idle") {
     const key =
@@ -387,72 +380,25 @@ export default function DashboardBuilderPage() {
           {/* 1 — Data panel: only the columns contract Section 3 allows */}
           <section style={panel}>
             <div style={zoneTitle}>{t("bi_zone_data")}</div>
-            <label style={label} htmlFor="bi-schema">{t("bi_builder_schema_label")}</label>
-            <select
-              id="bi-schema"
-              style={{ ...field, marginBottom: 12 }}
-              value={schemaId}
-              onChange={(e) => changeSchema(e.target.value)}
-              disabled={readOnly || schemas.length === 0}
-            >
-              {schemas.map((s) => (
-                <option key={s.schema_id} value={s.schema_id}>{s.name}</option>
-              ))}
-            </select>
-
-            {schemaStatus === "loading" && <p style={muted}>{t("bi_schema_loading")}</p>}
-            {schemaStatus === "error" && (
-              <p style={{ ...muted, color: "var(--color-error)" }}>{t("bi_schema_error")}</p>
-            )}
-            {schemaStatus === "ready" && schemas.length === 0 && <p style={muted}>{t("bi_schema_empty")}</p>}
-
-            {schema && (
-              <>
-                <p style={muted}>{t("bi_data_hint")}</p>
-
-                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{t("bi_data_measures")}</div>
-                {opts.measures.length === 0 ? (
-                  <p style={muted}>—</p>
-                ) : (
-                  opts.measures.map((m) => (
-                    <button
-                      key={m.id}
-                      style={{ ...chip, opacity: atLimit ? 0.6 : 1 }}
-                      disabled={readOnly || atLimit}
-                      onClick={() => addWidget(m.id)}
-                    >
-                      {measurePhrase(m)}
-                    </button>
-                  ))
-                )}
-
-                <div style={{ fontSize: 13, fontWeight: 600, margin: "12px 0 6px" }}>{t("bi_data_dimensions")}</div>
-                {dimensionTables.length === 0 ? (
-                  <p style={muted}>—</p>
-                ) : (
-                  dimensionTables.map((table) => (
-                    <div key={table}>
-                      <div style={{ fontSize: 11, color: "var(--color-text-muted)", margin: "6px 0 4px" }}>{table}</div>
-                      {opts.dimensions
-                        .filter((d) => d.table === table)
-                        .map((d) => (
-                          <button
-                            key={d.column}
-                            style={{ ...chip, opacity: dimensionsLocked ? 0.6 : 1 }}
-                            disabled={dimensionsLocked}
-                            onClick={() =>
-                              selected &&
-                              updateWidget(selected.id, (w) => withDimension(w, d.column))
-                            }
-                          >
-                            {byPhrase(d.column)}
-                          </button>
-                        ))}
-                    </div>
-                  ))
-                )}
-              </>
-            )}
+            <DataPanel
+              schemas={schemas.map((sc) => ({ id: sc.schema_id, name: sc.name }))}
+              schemaId={schemaId}
+              onSchema={changeSchema}
+              status={
+                schemaStatus === "ready" ? (schemas.length === 0 ? "empty" : "ready") : schemaStatus
+              }
+              measures={opts.measures.map((m) => ({ id: m.id, phrase: measurePhrase(m), kind: measureKind(m) }))}
+              dimensions={opts.dimensions.map((d) => ({ column: d.column, table: d.table, phrase: byPhrase(d.column) }))}
+              readOnly={readOnly}
+              atLimit={atLimit}
+              groupHint={groupHint}
+              activeMeasure={selected?.measure ?? ""}
+              activeDimension={selected?.dimension ?? ""}
+              onAddMeasure={(mid) => addWidget(mid)}
+              onPickDimension={(column) =>
+                selected && updateWidget(selected.id, (w) => withDimension(w, column))
+              }
+            />
           </section>
 
           {/* 2 — Canvas: every chart runs its query on the live API */}

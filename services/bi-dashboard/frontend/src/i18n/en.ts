@@ -216,6 +216,11 @@ const en = {
   bi_filter_preset_30: "Last 30 days",
   bi_filter_preset_90: "Last 90 days",
   bi_filter_preview: "Filter to add",
+  bi_filter_values_cut: "Only the first 1,000 values are listed; the others are not in this list.",
+  bi_data_search: "Search…",
+  bi_data_no_match: "Nothing matches",
+  bi_data_pick_chart: "Select a chart first to group it",
+  bi_data_kpi_nogroup: "A single-number chart has no grouping",
   chart_loading: "Loading chart...",
   chart_empty: "No data to display.",
   // M9W30T9 — dashboard builder

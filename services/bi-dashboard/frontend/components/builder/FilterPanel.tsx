@@ -3,7 +3,8 @@
 // value) with a live preview, and the chips that show active filters on a chart.
 // Text values come from POST /bi/query grouped by the column; no new endpoint.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useT } from "../../src/i18n/LanguageProvider";
 import { BiApiError, runQuery } from "../../api/biClient";
 import { MAX_FILTERS, makeFilter, opsForType, valueKind } from "./builderRules";
@@ -38,6 +39,53 @@ const field: React.CSSProperties = {
   boxSizing: "border-box",
 };
 const mutedText: React.CSSProperties = { margin: 0, fontSize: 12, color: "var(--color-text-muted)" };
+
+// The add-filter form is a dialog: it has its own scroll, so it fits any screen height.
+const dialogBackdrop: React.CSSProperties = {
+  position: "fixed",
+  inset: 0,
+  zIndex: 1000,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: 16,
+  background: "rgba(0, 0, 0, 0.45)",
+};
+const dialogBox: React.CSSProperties = {
+  width: "min(520px, 100%)",
+  maxHeight: "calc(100vh - 32px)",
+  display: "flex",
+  flexDirection: "column",
+  background: "var(--color-surface)",
+  color: "var(--color-text)",
+  border: "1px solid var(--color-border)",
+  borderRadius: 12,
+  boxShadow: "0 12px 40px rgba(0, 0, 0, 0.35)",
+  outline: "none",
+};
+const dialogHeader: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  padding: "12px 16px",
+  borderBottom: "1px solid var(--color-border)",
+};
+const dialogBody: React.CSSProperties = {
+  flex: "1 1 auto",
+  minHeight: 0,
+  overflowY: "auto",
+  padding: 16,
+  display: "flex",
+  flexDirection: "column",
+  gap: 14,
+};
+const dialogFooter: React.CSSProperties = {
+  padding: "12px 16px",
+  borderTop: "1px solid var(--color-border)",
+  display: "flex",
+  flexDirection: "column",
+  gap: 8,
+};
 
 function pill(active: boolean): React.CSSProperties {
   return {
@@ -128,6 +176,12 @@ export function FilterChips({ filters, labels, onRemove }: FilterChipsProps) {
                 lineHeight: 1,
                 width: 20,
                 height: 20,
+                padding: 0,
+                margin: 0,
+                flexShrink: 0,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
                 borderRadius: 999,
               }}
             >
@@ -146,11 +200,12 @@ interface ValueListProps {
   list: string[];
   picked: string[];
   single: boolean; // "is": one value; "is one of": many
+  cut: boolean; // the API cut the list at its limit
   onToggle: (v: string) => void;
   onClear: () => void;
 }
 
-function ValueList({ list, picked, single, onToggle, onClear }: ValueListProps) {
+function ValueList({ list, picked, single, cut, onToggle, onClear }: ValueListProps) {
   const { t, language } = useT();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLocaleLowerCase(language);
@@ -163,13 +218,14 @@ function ValueList({ list, picked, single, onToggle, onClear }: ValueListProps) 
           style={{ ...field, marginBottom: 6 }}
           type="search"
           value={query}
+          aria-label={t("bi_filter_search")}
           placeholder={t("bi_filter_search")}
           onChange={(e) => setQuery(e.target.value)}
         />
       )}
       <div
         style={{
-          maxHeight: 140,
+          maxHeight: 112,
           overflowY: "auto",
           border: "1px solid var(--color-border)",
           borderRadius: 8,
@@ -205,6 +261,7 @@ function ValueList({ list, picked, single, onToggle, onClear }: ValueListProps) 
           );
         })}
       </div>
+      {cut && <p style={{ ...mutedText, marginTop: 6 }}>{t("bi_filter_values_cut")}</p>}
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, minHeight: 18 }}>
         <span style={mutedText}>
           {picked.length > 0 ? t("bi_filter_selected").replace("{n}", String(picked.length)) : ""}
@@ -227,7 +284,7 @@ function ValueList({ list, picked, single, onToggle, onClear }: ValueListProps) 
 
 type FormError = "" | "value" | "range" | "invalid" | "check";
 type ValuesState =
-  | { key: string; status: "ok"; list: string[] }
+  | { key: string; status: "ok"; list: string[]; cut: boolean }
   | { key: string; status: "error" };
 
 const PRESETS = [
@@ -282,6 +339,16 @@ export default function FilterPanel({
   const [error, setError] = useState<FormError>("");
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState<ValuesState | null>(null);
+  const valueRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // The newest filters and callback, read after the check finishes: a filter removed
+  // meanwhile must not come back.
+  const filtersRef = useRef(filters);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    filtersRef.current = filters;
+    onChangeRef.current = onChange;
+  });
 
   const column = columns.find((c) => c.column === col);
   const kind = column ? valueKind(column.type) : null;
@@ -314,7 +381,7 @@ export default function FilterPanel({
           if (v !== null && v !== undefined && v !== "") seen.add(String(v));
         }
         const list = Array.from(seen).sort((a, b) => a.localeCompare(b, language));
-        setValues({ key: valuesKey, status: "ok", list });
+        setValues({ key: valuesKey, status: "ok", list, cut: res.truncated });
       })
       .catch(() => {
         if (!cancelled) setValues({ key: valuesKey, status: "error" });
@@ -325,6 +392,17 @@ export default function FilterPanel({
   }, [valuesKey, schemaId, col, vmColumn, vmAgg, language]);
 
   const ready = values !== null && values.key === valuesKey ? values : null;
+  const readyStatus = ready ? ready.status : "";
+
+  useEffect(() => {
+    if (open) dialogRef.current?.focus();
+  }, [open]);
+
+  // In a long form the value box can sit below the visible part of the dialog.
+  useEffect(() => {
+    if (!open || col === "") return;
+    valueRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [open, col, op, readyStatus]);
 
   function clearValues() {
     setV1("");
@@ -387,7 +465,7 @@ export default function FilterPanel({
       }
       setBusy(false);
     }
-    onChange(next);
+    onChangeRef.current([...filtersRef.current, result.filter]);
     close();
   }
 
@@ -403,14 +481,14 @@ export default function FilterPanel({
           ? "bi_filter_invalid"
           : "bi_filter_error";
 
-  function valueInput(id: string, value: string, set: (v: string) => void) {
+  function valueInput(id: string, value: string, set: (v: string) => void, label?: string) {
     const update = (v: string) => {
       set(v);
       setError("");
     };
     if (kind === "bool") {
       return (
-        <div style={{ display: "flex", gap: 6 }}>
+        <div role="group" aria-label={label} style={{ display: "flex", gap: 6 }}>
           <button type="button" style={pill(value === "true")} onClick={() => update("true")}>{t("bi_filter_yes")}</button>
           <button type="button" style={pill(value === "false")} onClick={() => update("false")}>{t("bi_filter_no")}</button>
         </div>
@@ -419,6 +497,7 @@ export default function FilterPanel({
     return (
       <input
         id={id}
+        aria-label={label}
         style={field}
         type={kind === "date" ? "date" : "number"}
         step={kind === "number" ? "any" : undefined}
@@ -453,180 +532,218 @@ export default function FilterPanel({
         )}
       </div>
 
-      {!open && (
-        <>
-          <button
-            type="button"
-            disabled={atLimit || columns.length === 0}
-            onClick={() => setOpen(true)}
-            style={{
-              width: "100%",
-              padding: "8px 10px",
-              border: "1px dashed var(--color-border)",
-              borderRadius: 8,
-              background: "transparent",
-              color: "var(--color-primary)",
-              fontSize: 13,
-              cursor: "pointer",
-              opacity: atLimit || columns.length === 0 ? 0.5 : 1,
+      <button
+        type="button"
+        disabled={atLimit || columns.length === 0}
+        onClick={() => setOpen(true)}
+        style={{
+          width: "100%",
+          padding: "8px 10px",
+          border: "1px dashed var(--color-border)",
+          borderRadius: 8,
+          background: "transparent",
+          color: "var(--color-primary)",
+          fontSize: 13,
+          cursor: "pointer",
+          opacity: atLimit || columns.length === 0 ? 0.5 : 1,
+        }}
+      >
+        + {t("bi_filter_add")}
+      </button>
+      {atLimit && <p style={{ ...mutedText, marginTop: 6 }}>{t("bi_filter_limit")}</p>}
+
+      {open &&
+        createPortal(
+          <div
+            style={dialogBackdrop}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget && !busy) close();
             }}
           >
-            + {t("bi_filter_add")}
-          </button>
-          {atLimit && <p style={{ ...mutedText, marginTop: 6 }}>{t("bi_filter_limit")}</p>}
-        </>
-      )}
-
-      {open && (
-        <div
-          className="bi-fade"
-          style={{
-            border: "1px solid var(--color-border)",
-            borderRadius: 10,
-            padding: 10,
-            display: "flex",
-            flexDirection: "column",
-            gap: 10,
-          }}
-        >
-          {/* 1 — What */}
-          <div>
-            <span style={stepLabel}>{t("bi_filter_column")}</span>
-            {tables.map((table) => (
-              <div key={table} style={{ marginBottom: 4 }}>
-                <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginBottom: 4 }}>{table}</div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {columns
-                    .filter((c) => c.table === table)
-                    .map((c) => (
-                      <button
-                        key={c.column}
-                        type="button"
-                        style={pill(c.column === col)}
-                        aria-pressed={c.column === col}
-                        onClick={() => pickColumn(c.column)}
-                      >
-                        {labels[c.column] ?? c.column}
-                      </button>
-                    ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {column && (
-            <>
-              {/* 2 — Condition */}
-              {ops.length > 1 && (
-                <div className="bi-fade">
-                  <span style={stepLabel}>{t("bi_filter_condition")}</span>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                    {ops.map((o) => (
-                      <button key={o} type="button" style={pill(o === op)} aria-pressed={o === op} onClick={() => pickOp(o)}>
-                        {t(`bi_filter_op_${o}`)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 3 — Value */}
-              <div className="bi-fade">
-                <span style={stepLabel}>{t("bi_filter_value")}</span>
-
-                {showPresets && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
-                    {PRESETS.map((p) => (
-                      <button key={p.id} type="button" style={pill(false)} onClick={() => applyPreset(p.id)}>
-                        {t(p.key)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {kind === "text" ? (
-                  !ready ? (
-                    <p style={mutedText}>{t("bi_filter_values_loading")}</p>
-                  ) : ready.status === "error" ? (
-                    <p role="alert" style={{ ...mutedText, color: "var(--color-error)" }}>{t("bi_filter_values_error")}</p>
-                  ) : (
-                    <ValueList
-                      key={`${col}-${op}`}
-                      list={ready.list}
-                      picked={op === "in" ? picked : v1 === "" ? [] : [v1]}
-                      single={op !== "in"}
-                      onToggle={(v) => {
-                        setError("");
-                        if (op === "in") {
-                          setPicked((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]));
-                        } else {
-                          setV1(v);
-                        }
-                      }}
-                      onClear={() => {
-                        setPicked([]);
-                        setV1("");
-                      }}
-                    />
-                  )
-                ) : op === "between" ? (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    <div>
-                      <label style={{ ...mutedText, display: "block", marginBottom: 3 }} htmlFor="bi-fv1">{t("bi_filter_from")}</label>
-                      {valueInput("bi-fv1", v1, setV1)}
-                    </div>
-                    <div>
-                      <label style={{ ...mutedText, display: "block", marginBottom: 3 }} htmlFor="bi-fv2">{t("bi_filter_to")}</label>
-                      {valueInput("bi-fv2", v2, setV2)}
-                    </div>
-                  </div>
-                ) : (
-                  valueInput("bi-fv1", v1, setV1)
-                )}
-              </div>
-
-              {/* Preview */}
-              {preview && (
-                <div className="bi-fade">
-                  <span style={stepLabel}>{t("bi_filter_preview")}</span>
-                  <FilterChips filters={[preview]} labels={labels} />
-                </div>
-              )}
-            </>
-          )}
-
-          {error !== "" && (
-            <p role="alert" style={{ ...mutedText, fontSize: 13, color: "var(--color-error)" }}>{t(errorKey)}</p>
-          )}
-
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <button
-              type="button"
-              onClick={add}
-              disabled={!column || !filled || busy}
-              style={{
-                padding: "7px 14px",
-                border: "none",
-                borderRadius: 6,
-                background: "var(--color-primary)",
-                color: "#fff",
-                fontSize: 13,
-                cursor: "pointer",
-                opacity: !column || !filled || busy ? 0.45 : 1,
+            <style>{ANIMATION_CSS}</style>
+            <div
+              ref={dialogRef}
+              className="bi-fade"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="bi-filter-dialog-title"
+              tabIndex={-1}
+              style={dialogBox}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && !busy) close();
               }}
             >
-              {t("bi_filter_confirm")}
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              style={{ border: "none", background: "none", cursor: "pointer", fontSize: 13, color: "var(--color-text-muted)", padding: "7px 4px" }}
-            >
-              {t("bi_filter_cancel")}
-            </button>
-          </div>
-        </div>
-      )}
+              <div style={dialogHeader}>
+                <span id="bi-filter-dialog-title" style={{ fontSize: 15, fontWeight: 600 }}>
+                  {t("bi_filter_add")}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t("bi_filter_cancel")}
+                  title={t("bi_filter_cancel")}
+                  onClick={close}
+                  style={{
+                    border: "none",
+                    background: "none",
+                    cursor: "pointer",
+                    color: "var(--color-text-muted)",
+                    fontSize: 20,
+                    lineHeight: 1,
+                    width: 28,
+                    height: 28,
+                    padding: 0,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              <div style={dialogBody}>
+              {/* 1 — What */}
+              <div>
+                <span style={stepLabel}>{t("bi_filter_column")}</span>
+                {tables.map((table) => (
+                  <div key={table} style={{ marginBottom: 4 }}>
+                    <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginBottom: 4 }}>{table}</div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {columns
+                        .filter((c) => c.table === table)
+                        .map((c) => (
+                          <button
+                            key={c.column}
+                            type="button"
+                            style={pill(c.column === col)}
+                            aria-pressed={c.column === col}
+                            onClick={() => pickColumn(c.column)}
+                          >
+                            {labels[c.column] ?? c.column}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {column && (
+                <>
+                  {/* 2 — Condition */}
+                  {ops.length > 1 && (
+                    <div className="bi-fade">
+                      <span style={stepLabel}>{t("bi_filter_condition")}</span>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                        {ops.map((o) => (
+                          <button key={o} type="button" style={pill(o === op)} aria-pressed={o === op} onClick={() => pickOp(o)}>
+                            {t(`bi_filter_op_${o}`)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 3 — Value */}
+                  <div className="bi-fade" ref={valueRef}>
+                    <span style={stepLabel}>{t("bi_filter_value")}</span>
+
+                    {showPresets && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                        {PRESETS.map((p) => (
+                          <button key={p.id} type="button" style={pill(false)} onClick={() => applyPreset(p.id)}>
+                            {t(p.key)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {kind === "text" ? (
+                      !ready ? (
+                        <p style={mutedText}>{t("bi_filter_values_loading")}</p>
+                      ) : ready.status === "error" ? (
+                        <p role="alert" style={{ ...mutedText, color: "var(--color-error)" }}>{t("bi_filter_values_error")}</p>
+                      ) : (
+                        <ValueList
+                          key={`${col}-${op}`}
+                          list={ready.list}
+                          picked={op === "in" ? picked : v1 === "" ? [] : [v1]}
+                          single={op !== "in"}
+                          cut={ready.cut}
+                          onToggle={(v) => {
+                            setError("");
+                            if (op === "in") {
+                              setPicked((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]));
+                            } else {
+                              setV1(v);
+                            }
+                          }}
+                          onClear={() => {
+                            setPicked([]);
+                            setV1("");
+                          }}
+                        />
+                      )
+                    ) : op === "between" ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        <div>
+                          <label style={{ ...mutedText, display: "block", marginBottom: 3 }} htmlFor="bi-fv1">{t("bi_filter_from")}</label>
+                          {valueInput("bi-fv1", v1, setV1)}
+                        </div>
+                        <div>
+                          <label style={{ ...mutedText, display: "block", marginBottom: 3 }} htmlFor="bi-fv2">{t("bi_filter_to")}</label>
+                          {valueInput("bi-fv2", v2, setV2)}
+                        </div>
+                      </div>
+                    ) : (
+                      valueInput("bi-fv1", v1, setV1, t("bi_filter_value"))
+                    )}
+                  </div>
+
+                  {/* Preview */}
+                  {preview && (
+                    <div className="bi-fade">
+                      <span style={stepLabel}>{t("bi_filter_preview")}</span>
+                      <FilterChips filters={[preview]} labels={labels} />
+                    </div>
+                  )}
+                </>
+              )}
+
+              </div>
+              <div style={dialogFooter}>
+                {error !== "" && (
+                  <p role="alert" style={{ ...mutedText, fontSize: 13, color: "var(--color-error)" }}>{t(errorKey)}</p>
+                )}
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <button
+                    type="button"
+                    onClick={add}
+                    disabled={!column || !filled || busy}
+                    style={{
+                      padding: "8px 16px",
+                      border: "none",
+                      borderRadius: 6,
+                      background: "var(--color-primary)",
+                      color: "#fff",
+                      fontSize: 13,
+                      cursor: "pointer",
+                      opacity: !column || !filled || busy ? 0.45 : 1,
+                    }}
+                  >
+                    {t("bi_filter_confirm")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={close}
+                    style={{ border: "none", background: "none", cursor: "pointer", fontSize: 13, color: "var(--color-text-muted)", padding: "8px 4px" }}
+                  >
+                    {t("bi_filter_cancel")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
