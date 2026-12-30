@@ -1,6 +1,6 @@
 # Module 5 — Metadata-Driven Data Warehouse
 
-**Status:** Implemented — core warehouse infrastructure available; Snowflake support and CDC-to-SCD integration deferred to M10  
+**Status:** Implemented — core warehouse infrastructure available; Snowflake schemas and CDC-to-SCD integration deferred to M10  
 **Owner:** Abdullah + Omer
 
 ## Description
@@ -27,7 +27,7 @@ The module uses metadata definitions to reduce the need for manually written SQL
 
 Warehouse schema generated 80% faster than a manually written equivalent.
 
-This is a performance target, not a verified benchmark result.
+Not met in M8: at least 0.327 of the manual time, against a target of 0.20.
 
 ## Storage
 
@@ -36,5 +36,5 @@ PostgreSQL 15 is the target database. No separate analytical engine
 
 ## Remaining Work
 
-- Snowflake support — deferred to M10.
+- Snowflake schemas — deferred to M10.
 - CDC-to-SCD integration — deferred to M10.
