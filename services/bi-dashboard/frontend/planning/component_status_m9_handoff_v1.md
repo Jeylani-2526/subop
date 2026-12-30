@@ -1,6 +1,6 @@
 # SUBOP Frontend — M9 Handoff: Component & Page Status (v1)
 
-**Milestone:** M9, Weeks 30–33 · **Last updated:** 29 December 2026 — Beyza Ülkümen
+**Milestone:** M9, Weeks 30–33 · **Last updated:** 30 December 2026 — Beyza Ülkümen
 **Branch:** `docs/m9w33-frontend-handoff` · **Follows:** `component_status_m8_handoff_v1.md`
 **Purpose:** the starting point for M10: what is live, what is still a shell, known gaps,
 and the state of i18n.
@@ -37,7 +37,8 @@ New in M9:
 | `chartTypes.ts`, `chartUtils.ts`, `index.ts` | `components/charts/` | ✅ Live | shared types and helpers |
 | `LiveWidget` | `components/builder/LiveWidget.tsx` | ✅ Live | runs one chart's query on the live API and draws it |
 | `builderRules.ts` | `components/builder/builderRules.ts` | ✅ Live | which columns the builder offers (contract Section 3), chart-type rules (Section 7), filter rules; pure functions |
-| `FilterPanel`, `FilterChips` | `components/builder/FilterPanel.tsx` | ✅ Live | the add-filter form and the chips above a chart (M9W32T7) |
+| `FilterPanel`, `FilterChips` | `components/builder/FilterPanel.tsx` | ✅ Live | the add-filter dialog and the chips above a chart (M9W32T7) |
+| `DataPanel` | `components/builder/DataPanel.tsx` | ✅ Live | the builder's left "Data" panel: model picker, search, collapsible lists of measures and groupings |
 
 ---
 
@@ -72,8 +73,15 @@ Shell pages show the `shell_coming_soon` key. No page is fixture-backed any more
 - Filters (Section 5), up to 20 per chart; up to 20 charts per dashboard.
 - Save, list and reopen: a new dashboard is created with POST and then lives at
   `/reports/builder/:id`; later saves use PUT.
+- Data panel (left): the model picker, a search box (shown when the lists are long), the
+  measures ("Gösterilebilecekler") and the groupings ("Gruplanabilecekler") as collapsible
+  lists, groupings under their table heading. A click on a measure adds a chart; a click on
+  a grouping applies it to the selected chart. The panel marks what the selected chart
+  already uses and says why grouping is unavailable (no chart selected, or a single-number
+  chart).
 - Layout: three panels (data, charts, settings) on one screen height, each scrolling inside
-  itself; stacked below 900 px; view-only at 767 px and below.
+  itself; stacked below 900 px, where the two data lists start closed; view-only at 767 px
+  and below.
 - Every chart handles loading, empty, error and timeout states.
 
 ### Not in the builder
@@ -83,10 +91,11 @@ No drag-and-drop layout, no drill-down (dropped on 1 December), no dashboard del
 
 ## 5. Filters (M9W32T7)
 
-- The "Add filter" form has three steps: what to filter (a column), the condition in plain
-  words (is, is one of, between, at least, at most), and the value.
-- Text values are listed from POST `/bi/query` grouped by that column; no new endpoint.
-  Dates use date inputs with quick ranges (this year, last year, last 30 and 90 days);
+- "Add filter" opens a dialog with its own scroll, so the buttons stay in view on any screen
+  height. It has three steps: what to filter (a column), the condition in plain words (is,
+  is one of, between, at least, at most), and the value. Esc or a click outside closes it.
+- Text values are listed from POST `/bi/query` grouped by that column; no new endpoint. If
+  the API cuts the list, a note tells the user so. Dates use date inputs with quick ranges (this year, last year, last 30 and 90 days);
   numbers use number inputs.
 - A new filter is checked against the API first. A 422 shows one plain line in the form and
   the filter is not added.
@@ -114,9 +123,9 @@ No drag-and-drop layout, no drill-down (dropped on 1 December), no dashboard del
 `bi_grain_*`, and `bi_filter_op_eq`, `_in`, `_between`), which a plain search cannot see, so
 the audit also checks those prefixes.
 
-**Result (29 December 2026):** 228 keys; `tr.ts` and `en.ts` hold the same set; no unused
-keys. M8 closed at 128 keys. M9 added 100: builder and charts, dashboards list, trend lines,
-and 32 for filters.
+**Result (30 December 2026):** 233 keys; `tr.ts` and `en.ts` hold the same set; no unused
+keys. M8 closed at 128 keys. M9 added 105: builder and charts, dashboards list, trend lines,
+33 for filters, and 4 for the data panel.
 
 ---
 
@@ -136,12 +145,14 @@ since the builder went live (found with `git grep biFixtures`).
 - **No dashboard delete** in the interface (no endpoint). Dashboards are deleted from
   `bi_meta.dashboards` in the database.
 - **Charts were checked in the light theme only** (11 December). The dark theme is untested.
-- **Narrow screens and failure states were not checked in a browser:** the stacked layout
-  below 900 px, the view-only mode at 767 px, a 404 on reopen, a failed save and a query
-  timeout.
+- **Narrow screens** (stacked below 900 px, view-only at 767 px and below) were checked in
+  Chrome on the real page with a sample data model at 1366, 800 and 700 px, not against the
+  live API.
+- **Failure states were not checked in a browser:** a 404 on reopen, a failed save and a
+  query timeout.
 - **Overview trend values reset** when `subop-api` restarts (Section 6).
-- **Bundle:** the builder is loaded on demand, 610.27 kB (207.97 kB gzip); the main bundle is
-  257.83 kB (77.28 kB gzip).
+- **Bundle:** the builder is loaded on demand, 618.90 kB (210.32 kB gzip); the main bundle is
+  258.37 kB (77.48 kB gzip).
 - **Lint:** 0 errors, 2 warnings (`PipelinesPage.tsx` line 119, exhaustive-deps;
   `LanguageProvider.tsx` line 53, react-refresh).
 - **Dashboard creation KPI (under 15 minutes):** the session record belongs in
@@ -163,7 +174,7 @@ screens are this team's frontend work.
 ### Medium priority
 - [ ] Excel download button, then the PDF button, once the endpoints exist
 - [ ] Chart check in the dark theme
-- [ ] Browser check of the narrow-screen and failure states (Section 9)
+- [ ] Browser check of the failure states and of the narrow layouts on the live API (Section 9)
 
 ### Low priority, carried from M8 and not touched in M9
 - [ ] `KPISummaryCard` sparkline support
@@ -180,5 +191,5 @@ screens are this team's frontend work.
 |---|---|
 | W30 | Chart library decision (ECharts) and chart components; BI client and types; builder shell on fixtures; ESLint config and `LanguageProvider` fix |
 | W31 | Builder on the live API; `TableChart` and partial ECharts imports; save, list and reopen; Overview trend lines; i18n parity |
-| W32 | Plain table headers and the 767 px view-only fix; filters in the builder; dashboard KPI task card |
+| W32 | Plain table headers and the 767 px view-only fix; filters in the builder and their review fixes (dialog, cut-list note); a redesigned data panel; dashboard KPI task card |
 | W33 | This handoff; i18n audit; the Excel button, the dry run and the KPI sessions are tracked in the weekly plan |
