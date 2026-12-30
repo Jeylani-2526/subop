@@ -32,6 +32,7 @@ interface DataPanelProps {
   dimensions: DataPanelDimension[];
   readOnly: boolean;
   atLimit: boolean;
+  compact: boolean; // stacked layout: start with the lists closed so the charts stay near the top
   groupHint: "" | "pick_chart" | "kpi"; // why grouping is unavailable right now
   activeMeasure: string; // the selected chart's measure id
   activeDimension: string; // the selected chart's dimension column
@@ -122,6 +123,7 @@ export default function DataPanel({
   dimensions,
   readOnly,
   atLimit,
+  compact,
   groupHint,
   activeMeasure,
   activeDimension,
@@ -130,8 +132,8 @@ export default function DataPanel({
 }: DataPanelProps) {
   const { t, language } = useT();
   const [query, setQuery] = useState("");
-  const [measuresOpen, setMeasuresOpen] = useState(true);
-  const [dimensionsOpen, setDimensionsOpen] = useState(true);
+  const [measuresOpen, setMeasuresOpen] = useState(!compact);
+  const [dimensionsOpen, setDimensionsOpen] = useState(!compact);
   const [closedTables, setClosedTables] = useState<string[]>([]);
 
   function toggleTable(table: string) {
