@@ -391,6 +391,7 @@ export default function DashboardBuilderPage() {
               dimensions={opts.dimensions.map((d) => ({ column: d.column, table: d.table, phrase: byPhrase(d.column) }))}
               readOnly={readOnly}
               atLimit={atLimit}
+              compact={stacked}
               groupHint={groupHint}
               activeMeasure={selected?.measure ?? ""}
               activeDimension={selected?.dimension ?? ""}
