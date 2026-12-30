@@ -1,8 +1,8 @@
 # M9 KPI Target Schema Specification: `kpi_northwind_star`
 
-**Task:** M9W32T3 · **Owner:** Abdalla · **Date:** 28 December 2026
+**Task:** M9W32T3 · **Owner:** Abdalla · **Date:** 28 December 2026, changed 29 December
 **Purpose:** The one written spec for the second measurement of the warehouse schema
-automation KPI (M9W33T2). It is committed and reviewed **before** either half starts.
+automation KPI (M9W33T2). It is committed **before** either half starts.
 Both halves build exactly this schema: the generated half with a JSON definition and the
 generator, the manual half with `CREATE TABLE` statements written by hand.
 
@@ -88,7 +88,7 @@ Column order and index names are free.
 1. **Who and in which order.** Abdalla does both halves on the same day and the same computer:
    **generated first, then manual.** The second half profits from knowing the schema already,
    so this order helps the manual half, not the generator.
-2. **Before the run** this spec may be read and reviewed. No part of either file may be
+2. **Before the run** this spec may be read. No part of either file may be
    written or drafted, on paper either. Practice uses other tables.
 3. **Empty files, typed by hand.** Nothing is pasted into either file: not from this spec,
    the guide, older definitions, SQL files or the other half. The commands in Section 6 may
@@ -120,7 +120,15 @@ All in **one** Git Bash window, from the repository root. The generator needs th
 
 ```bash
 git status --short && git log -1 --oneline      # clean tree; record the commit
-docker compose start
+docker compose start postgres
+
+# must print [{'ok': 1}] twice; if not: docker compose restart postgres, then try again
+python -c "
+from services.warehouse.schema_generator import _load_dotenv
+from services.etl_engine.connection_resolver import resolve_connection
+_load_dotenv()
+for ref in ('pg-main', 'dw-main'):
+    print([dict(r) for r in resolve_connection('postgresql', ref)[0].execute_query('SELECT 1 AS ok')])"
 
 LOG=docs/planning/m9_kpi_run_log.txt
 JSON=services/warehouse/definitions/kpi_northwind_star.json
@@ -190,28 +198,42 @@ db -1 -c "DROP TABLE dw.fact_nw_orders, dw.dim_nw_customer, dw.dim_nw_employee, 
 db -1 -c "DROP SCHEMA dw_manual_m9 CASCADE" -c "CREATE SCHEMA dw_manual_m9"
 ```
 
-## 8. Second Person
+## 8. No Second Person
 
-**Before the run: is it fair?** Beyza reads this spec and answers:
+**Decided 29 December:** this run has no second person. Nobody else reviews this spec for
+fairness, and nobody else confirms the times. The M8 record had planned a second person for
+the times (`m8_kpi_validation.md` Section 1.7). Without one the result is easier to question,
+and the record says so.
 
-1. Do both halves build the same thing, from the same information?
-2. Does any rule help one half more than the other, without the spec saying so?
-3. Is anything unclear, so that it would cost time during a half?
+A change to this spec is allowed only before the run. It is committed, and the record says
+what changed.
 
-A change is allowed only before the run. It is committed, and the record says what changed.
+**What takes its place:**
 
-**After the run: do the times count?** Beyza checks in `m9_kpi_run_log.txt` that:
+1. The run commands write the end lines, so an end time cannot be forgotten after a
+   successful run.
+2. `m9_kpi_run_log.txt` and both files are committed on the day of the run, unedited.
+3. Anyone can check four things later, from the repository alone:
+   - `generated start`, `generated end`, `manual start` and `manual end` all exist;
+   - they are in that order, on the same day;
+   - they give the recorded seconds, including any `resume` lines;
+   - this spec was committed before `generated start`.
 
-1. all four lines exist: `generated start`, `generated end`, `manual start`, `manual end`;
-2. they are in that order, on the same day;
-3. they give the recorded seconds, including any `resume` lines;
-4. this spec was committed before `generated start`.
+**Known effects on fairness,** so that a reader can judge them:
+
+| Rule | Helps |
+|---|---|
+| Generated half first (Section 5, rule 1) | manual half |
+| Everything typed by hand (rule 3) | generated half |
+| Personal data values only in the definition (Section 3) | manual half |
+| Only this spec open (rule 4): it lists the SQL rules, but not the definition format | manual half |
 
 ## 9. What the Record Holds
 
 The commit, the log file, both files, each half's seconds (first run and correct result), the
-ratio, the output of Section 7 and Beyza's two answers. It also says that:
+ratio and the output of Section 7. It also says that:
 
 - Abdalla did both halves, in which order, and practised both on other tables with guidance;
 - the advisor's agreement to this spec was not obtained beforehand; the M9 report says so;
+- nobody else reviewed this spec or checked the times (Section 8);
 - the limit in Section 5 applies.
