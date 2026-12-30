@@ -1,6 +1,6 @@
 # M9 KPI Target Schema Specification: `kpi_northwind_star`
 
-**Task:** M9W32T3 · **Owner:** Abdalla · **Date:** 28 December 2026, changed 29 December
+**Task:** M9W32T3 · **Owner:** Abdalla · **Date:** 28 December 2026, changed 29 and 30 December
 **Purpose:** The one written spec for the second measurement of the warehouse schema
 automation KPI (M9W33T2). It is committed **before** either half starts.
 Both halves build exactly this schema: the generated half with a JSON definition and the
@@ -98,7 +98,8 @@ Column order and index names are free.
 5. **No help.** Autocomplete, snippets, code generation and help from anyone are off. The same
    editor is used for both halves.
 6. **The clock** starts just before the first keystroke and ends when the five tables exist
-   without errors. It does not stop for errors, thinking or breaks.
+   without errors. It does not stop for errors, thinking or breaks. If a start line is written
+   twice, the first one counts.
 7. **A difference found later** (Section 7) is corrected by the half at fault, and that half's
    clock resumes. Both times are recorded: to the first run without errors, and to the correct
    result. **The KPI uses the second.**
@@ -150,9 +151,10 @@ db -tAc "SELECT count(*) FROM pg_tables WHERE tablename LIKE '%\_nw\_%'"
 
 ```bash
 stamp "generated start"
+notepad "$(cygpath -w "$JSON")"
 ```
 
-Write the definition in `kpi_northwind_star.json` and save it. Then run this, and again after
+Write the definition, save it and close Notepad. Then run this, and again after
 each correction. The end line is written only when the run succeeds:
 
 ```bash
@@ -163,13 +165,18 @@ python -m services.warehouse.schema_generator "$JSON" 2>&1 | tee -a "$LOG" && st
 
 ```bash
 stamp "manual start"
+notepad "$(cygpath -w "$SQL")"
 ```
 
-Write the SQL in `m9_kpi_manual_ddl.sql` and save it, without `BEGIN` or `COMMIT`: `-1`
-already makes it one transaction, so a failed run leaves nothing behind. Then:
+Write the SQL, save it and close Notepad. Leave out `BEGIN` and `COMMIT`: `-1` already makes
+it one transaction, so a failed run leaves nothing behind. Leave out `CREATE SCHEMA` too: it
+was done in 6.1. Then run this, and again after each correction. The end line is written only
+when the five tables exist, so an unsaved file cannot end the clock:
 
 ```bash
-db -1 < "$SQL" 2>&1 | tee -a "$LOG" && stamp "manual end"
+db -1 < "$SQL" 2>&1 | tee -a "$LOG" \
+  && [ "$(db -tAc "SELECT count(*) FROM pg_tables WHERE schemaname = 'dw_manual_m9'")" = 5 ] \
+  && stamp "manual end" || echo "NO END TIME: the five tables are not there yet"
 ```
 
 ## 7. Check After Both Halves
@@ -210,8 +217,8 @@ what changed.
 
 **What takes its place:**
 
-1. The run commands write the end lines, so an end time cannot be forgotten after a
-   successful run.
+1. The run commands write the end lines, and only when the tables exist. So an end time
+   cannot be forgotten, or written too early.
 2. `m9_kpi_run_log.txt` and both files are committed on the day of the run, unedited.
 3. Anyone can check four things later, from the repository alone:
    - `generated start`, `generated end`, `manual start` and `manual end` all exist;
