@@ -1,0 +1,62 @@
+{
+  "name": "kpi_northwind_star",
+  "version": 1,
+  "description": "northwind freight cost star schema for M9 KPI",
+  "source": {
+    "connector_type": "postgresql",
+    "connection_ref": "pg-main"
+  },
+  "fact": {
+    "name": "fact_nw_orders",
+    "source_table": "northwind.orders",
+    "business_key": ["order_id"],
+    "measures": ["freight"],
+    "dimension_keys": {
+      "customer_id": "dim_nw_customer",
+      "employee_id": "dim_nw_employee",
+      "ship_via": "dim_nw_shipper",
+      "order_date": "dim_nw_order_date"
+    },
+    "personal_data": true,
+    "legal_basis": "Contract",
+    "retention_policy_days": 3650
+  },
+  "dimensions": [
+    {
+      "name": "dim_nw_customer",
+      "source_table": "northwind.customers",
+      "business_key": ["customer_id"],
+      "scd_type": 2,
+      "tracked_attributes": ["city"],
+      "personal_data": true,
+      "legal_basis": "Contract",
+      "retention_policy_days": 3650
+    },
+    {
+      "name": "dim_nw_employee",
+      "source_table": "northwind.employees",
+      "business_key": ["employee_id"],
+      "scd_type": 2,
+      "tracked_attributes": ["title"],
+      "personal_data": true,
+      "legal_basis": "Contract",
+      "retention_policy_days": 3650
+    },
+    {
+      "name": "dim_nw_shipper",
+      "source_table": "northwind.shippers",
+      "business_key": ["shipper_id"],
+      "scd_type": 1,
+      "personal_data": false
+    },
+    {
+      "name": "dim_nw_order_date",
+      "derived_from": {
+        "kind": "date",
+        "column": "order_date"
+      },
+      "scd_type": 1,
+      "personal_data": false
+    }
+  ]
+}

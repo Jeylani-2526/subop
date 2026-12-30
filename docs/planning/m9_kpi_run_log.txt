@@ -1,0 +1,39 @@
+0444620 Merge pull request #83 from Jeylani-2526/docs/m9w33-kpi-spec-end-check
+generated start: 2026-12-30 12:28:15.660 UTC
+Definition is invalid:
+  - (root): invalid JSON: Expecting property name enclosed in double quotes: line 3 column 2 (char 5)
+generated start: 2026-12-30 12:46:03.529 UTC
+kpi_northwind_star v1: created
+  dw.fact_nw_orders: 18 columns
+  dw.dim_nw_customer: 15 columns
+  dw.dim_nw_employee: 22 columns
+  dw.dim_nw_shipper: 4 columns
+  dw.dim_nw_order_date: 7 columns
+generated end: 2026-12-30 12:47:22.418 UTC
+manual start: 2026-12-30 12:52:59.593 UTC
+ERROR:  syntax error at or near "GENERETED"
+LINE 2:  nw_customer_key BIGINT GENERETED ALWAYS AS IDENTITY PRIMARY...
+                                ^
+manual start: 2026-12-30 13:11:36.590 UTC
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+ERROR:  syntax error at or near "```"
+LINE 1: ```[cite: 4]
+        ^
+manual start: 2026-12-30 13:14:10.682 UTC
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+manual end: 2026-12-30 13:14:40.365 UTC
+Compared dw with dw_manual_m9: fact_nw_orders, dim_nw_customer, dim_nw_employee, dim_nw_shipper, dim_nw_order_date
+Checked: tables, columns, types, nullability, primary keys, foreign keys
+RESULT: IDENTICAL
