@@ -33,11 +33,11 @@ The BI backend provides analytical query execution and dashboard persistence for
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/bi/query` | Execute an analytical query |
-| GET | `/bi/dashboards` | List saved dashboards |
-| POST | `/bi/dashboards` | Create a dashboard |
-| GET | `/bi/dashboards/{id}` | Retrieve a dashboard |
-| PUT | `/bi/dashboards/{id}` | Replace a dashboard |
+| POST | `/api/bi/query` | Execute an analytical query |
+| GET | `/api/bi/dashboards` | List saved dashboards |
+| POST | `/api/bi/dashboards` | Create a dashboard |
+| GET | `/api/bi/dashboards/{id}` | Retrieve a dashboard |
+| PUT | `/api/bi/dashboards/{id}` | Replace a dashboard |
 
 ## Architecture
 
@@ -54,7 +54,8 @@ The frontend implementation is located in [`../bi-dashboard/frontend/`](../bi-da
 - Column masking is not currently enforced and is planned for M11.
 - The BI layer operates on demo data until M11 security is completed.
 - Dashboard deletion and drill-down are not part of the M9 scope.
-- Dashboard export implementation has not yet been verified.
+- Excel export is not built yet.
+- PDF export moved to M10.
 
 ## Documentation
 
